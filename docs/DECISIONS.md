@@ -1,6 +1,6 @@
 # ARCHITECTURE DECISIONS
 
-Dokument zachytáva rozhodnutia, ktoré významne ovplyvňujú architektúru projektu.
+Dokument zachytáva rozhodnutia, ktoré významne ovplyvňujú architektúru alebo spôsob práce.
 
 ## D001 – Jedna spoločná codebase
 **Rozhodnutie:** Všetky uzly používajú rovnaký kód a rovnaký Docker image.
@@ -35,9 +35,16 @@ Dokument zachytáva rozhodnutia, ktoré významne ovplyvňujú architektúru pro
 
 **Dôsledok:** Po obnovení spojenia musí synchronizácia uzly postupne zosúladiť.
 
-## D006 – Git workflow cez feature branches
-**Rozhodnutie:** Jeden spoločný repository, `main` a krátke feature branches.
+## D006 – Spoločný main ako aktuálny tímový workflow
+**Rozhodnutie:** Tím zatiaľ pracuje priamo cez jeden spoločný branch `main`.
 
-**Dôvod:** Tím má dvoch členov a komplikovaný GitFlow by nepriniesol primeraný úžitok.
+**Dôvod:** Projekt tvoria dvaja študenti a cieľom je čo najjednoduchšie zdieľanie aktuálneho stavu aj s AI asistentmi.
 
-**Dôsledok:** Branch -> commit -> push -> Pull Request -> review -> merge.
+**Dôsledok:** Pred každou prácou treba vykonať `git pull`, robiť malé logické commity a po každom kroku aktualizovať `PROJECT_STATE.md`. Ak začne súbežná práca spôsobovať konflikty, rozhodnutie prehodnotíme a zavedieme krátke feature branches.
+
+## D007 – PROJECT_STATE ako spoločný kontext
+**Rozhodnutie:** `PROJECT_STATE.md` je centrálny zdroj aktuálneho stavu, ďalšieho plánu, runbooku a handoff informácií.
+
+**Dôvod:** Na projekte budú pracovať dvaja ľudia a viac AI asistentov. Všetci potrebujú rovnaký, verzovaný kontext.
+
+**Dôsledok:** Každý dokončený krok musí aktualizovať PROJECT_STATE a PROJECT_LOG.
