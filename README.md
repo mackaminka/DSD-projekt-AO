@@ -6,104 +6,80 @@ Semestrálny projekt z predmetu **Distribuované spracovanie dát**.
 
 **Variant 2: Kontajnerizovaný distribuovaný informačný systém**
 
-Cieľom je vytvoriť distribuovaný IS pozostávajúci minimálne z troch autonómnych uzlov. Každý uzol bude mať vlastnú databázu, persistentné úložisko a rovnakú aplikáciu spustenú z rovnakého Docker image. Uzly sa budú odlišovať konfiguráciou `NODE_ID`.
+Pracovná aplikačná doména je **BranchDesk** – jednoduchý distribuovaný systém servisných požiadaviek pre viacero pobočiek.
 
-Ako pracovnú aplikačnú doménu používame **BranchDesk** – jednoduchý distribuovaný systém servisných požiadaviek (ticketov) pre viacero pobočiek.
+> **Pred začiatkom práce si prečítaj [PROJECT_STATE.md](PROJECT_STATE.md).**  
+> Obsahuje aktuálny stav, checkboxy, spôsob spustenia, testovania, ďalší plán a handoff informácie pre ľudí aj AI asistentov.
 
-## Hlavné ciele
+## Aktuálne funguje
 
-Základ:
-- tri samostatné uzly,
-- vlastná databáza pre každý uzol,
-- online synchronizácia dát,
-- zachovanie údajov po reštarte kontajnera,
-- jednoduchý stavový panel uzlov.
+- FastAPI aplikácia,
+- `GET /`,
+- `GET /health`,
+- identita uzla cez environment variable `NODE_ID`,
+- automatické smoke testy.
 
-Rozšírenie:
-- odpojenie jedného uzla od siete,
-- lokálne pokračovanie práce,
-- trvalé uloženie neodoslaných operácií,
-- automatická synchronizácia po pripojení,
-- idempotentné opakovanie operácií,
-- health checks,
-- centralizované logovanie,
-- automatizované nasadenie.
+## Rýchle lokálne spustenie – Windows PowerShell
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+$env:NODE_ID="node1"
+python -m uvicorn app.main:app --reload
+```
+
+Potom:
+- API: `http://127.0.0.1:8000`
+- health: `http://127.0.0.1:8000/health`
+- Swagger UI: `http://127.0.0.1:8000/docs`
+
+Testy:
+
+```bash
+python -m pytest -q
+```
 
 ## Predbežný stack
 
-- **Backend:** Python + FastAPI
-- **Databáza:** PostgreSQL
-- **ORM:** SQLAlchemy
-- **Migrácie:** Alembic
-- **Synchronizácia:** REST + aplikačný outbox
-- **Kontajnery:** Docker
-- **Lokálne nasadenie:** Docker Compose
-- **Multi-host:** Docker Swarm + overlay network
-- **Monitoring:** health endpoint + jednoduchý dashboard
-- **Logovanie:** Grafana / Loki / Alloy (rozšírenie)
-- **CI/CD:** GitHub Actions (rozšírenie)
+- Python + FastAPI
+- PostgreSQL
+- SQLAlchemy
+- Alembic
+- REST synchronizácia + aplikačný outbox
+- Docker + Docker Compose
+- neskôr Docker Swarm + overlay network
+- neskôr centralizované logovanie a CI/CD
 
-## Štruktúra repozitára
+## Spolupráca
 
-```text
-DSD-projekt-AO/
-├── app/
-│   ├── api/
-│   ├── models/
-│   ├── services/
-│   └── worker/
-├── config/
-├── docker/
-├── docs/
-│   ├── 00-project-overview.md
-│   ├── 01-architecture.md
-│   ├── 02-know-how.md
-│   ├── 03-development-setup.md
-│   ├── PROJECT_LOG.md
-│   └── DECISIONS.md
-├── monitoring/
-├── tests/
-├── .env.example
-├── .gitignore
-└── README.md
-```
+Aktuálne používame jeden spoločný branch **`main`**.
 
-## Vývojový workflow
-
-Používame jeden spoločný repozitár a krátke feature branches:
-
-```text
-main
- └── feature/nazov-ulohy
-       ↓
-     Pull Request
-       ↓
-      main
-```
-
-Typický postup:
+Pred prácou:
 
 ```bash
 git switch main
 git pull
-git switch -c feature/ticket-api
-
-# práca...
-
-git add .
-git commit -m "feat: add ticket creation endpoint"
-git push -u origin feature/ticket-api
 ```
+
+Po dokončení logického kroku:
+
+```bash
+git add .
+git commit -m "feat: stručný popis"
+git push
+```
+
+Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom pushovať.
 
 ## Dokumentácia
 
-- `docs/00-project-overview.md` – ciele a rozsah projektu
-- `docs/01-architecture.md` – architektúra systému
-- `docs/02-know-how.md` – priebežne dopĺňaný cheat-sheet
-- `docs/03-development-setup.md` – príprava prostredia a Git workflow
-- `docs/PROJECT_LOG.md` – chronologický záznam práce
-- `docs/DECISIONS.md` – významné architektonické rozhodnutia
-
-## Aktuálny stav
-
-**Etapa 0 – príprava repozitára, vývojového prostredia a architektúry.**
+- `PROJECT_STATE.md` – **aktuálny zdroj pravdy; čítať ako prvý**
+- `AGENTS.md` – pravidlá pre AI asistentov
+- `docs/00-project-overview.md` – cieľ a roadmapa
+- `docs/01-architecture.md` – architektúra
+- `docs/02-know-how.md` – technický cheat-sheet
+- `docs/03-development-setup.md` – lokálny setup
+- `docs/PROJECT_LOG.md` – chronologická história
+- `docs/DECISIONS.md` – architektonické rozhodnutia
