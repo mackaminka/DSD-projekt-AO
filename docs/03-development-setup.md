@@ -2,31 +2,35 @@
 
 ## Potrebné nástroje
 
-Na oboch počítačoch odporúčame:
+Na oboch počítačoch:
 1. Git,
 2. GitHub účet,
-3. Docker Desktop,
-4. WSL2 pri Windows,
-5. Python,
-6. IDE – PyCharm alebo VS Code,
-7. voliteľne DBeaver,
-8. voliteľne Bruno alebo Postman.
+3. Python,
+4. IDE – PyCharm alebo VS Code,
+5. Docker Desktop a WSL2 na Windows – potrebné od Docker etapy,
+6. voliteľne DBeaver,
+7. voliteľne Bruno alebo Postman.
 
-FastAPI neskôr poskytne aj automatické Swagger UI pre testovanie API.
+FastAPI poskytuje automatické Swagger UI na `/docs`, takže samostatný API klient zatiaľ nie je nutný.
 
 ## Overenie inštalácie
 
 ```bash
 git --version
 python --version
-docker --version
-docker compose version
 ```
 
-Na Windows môže byť Python dostupný aj cez:
+Na Windows môže byť Python dostupný cez:
 
 ```bash
 py --version
+```
+
+Docker budeme neskôr overovať:
+
+```bash
+docker --version
+docker compose version
 ```
 
 ## Prvé stiahnutie projektu
@@ -36,36 +40,70 @@ git clone https://github.com/mackaminka/DSD-projekt-AO.git
 cd DSD-projekt-AO
 ```
 
-## Git workflow pre novú úlohu
+Potom si vždy prečítaj `PROJECT_STATE.md`.
+
+## Príprava Python prostredia – Windows PowerShell
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+## Spustenie API
+
+```powershell
+$env:NODE_ID="node1"
+python -m uvicorn app.main:app --reload
+```
+
+## Testy
+
+```bash
+python -m pytest -q
+```
+
+## Git workflow
+
+Aktuálne pracujeme priamo cez spoločný `main`, aby bol workflow pre dvoch členov čo najjednoduchší.
+
+Pred prácou:
 
 ```bash
 git switch main
 git pull
-git switch -c feature/nazov-ulohy
 ```
 
-Po úprave:
+Po logickom kroku:
 
 ```bash
 git status
 git add .
 git commit -m "feat: short description"
-git push -u origin feature/nazov-ulohy
+git push
 ```
 
-Následne vytvoríme Pull Request do `main`.
+Ak push zlyhá, pretože na GitHube pribudli nové commity:
 
-## Tímové pravidlá
+```bash
+git pull --rebase
+```
 
-- nepracovať dlhodobo priamo v `main`,
-- pred novou branchou aktualizovať `main`,
-- jedna branch = jedna logická zmena,
-- používať zmysluplné commit messages,
-- pred merge nech druhý člen tímu aspoň stručne skontroluje PR,
-- dokumentáciu aktualizovať spolu s funkcionalitou.
+Potom vyriešiť prípadné konflikty, spustiť testy a push zopakovať.
+
+Ak začne paralelná práca spôsobovať problémy, môžeme neskôr prejsť na krátke feature branches.
+
+## Povinná dokumentácia po práci
+
+Po každom logickom kroku:
+- aktualizovať `PROJECT_STATE.md`,
+- pridať záznam do `docs/PROJECT_LOG.md`,
+- nový pojem vysvetliť v `docs/02-know-how.md`,
+- architektonické rozhodnutie zapísať do `docs/DECISIONS.md`.
 
 ## Secrets
 
 Reálne heslá a lokálne `.env` súbory necommitujeme.
 
-Do repozitára patrí iba `.env.example` s názvami premenných a bezpečnými ukážkovými hodnotami.
+Repo obsahuje iba `.env.example` s ukážkovými hodnotami.
