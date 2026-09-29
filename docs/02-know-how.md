@@ -125,3 +125,174 @@ Nástroj na databázové migrácie pre SQLAlchemy. Migrácia opisuje zmenu sché
 **CI – Continuous Integration:** automatické testovanie a kontrola zmien.
 
 **CD – Continuous Delivery/Deployment:** automatizované pripravenie alebo nasadenie novej verzie.
+
+---
+
+# Pojmy pridané pri Etape 1
+
+## Python virtual environment – venv
+
+Izolované Python prostredie pre jeden projekt.
+
+Keď vytvoríme:
+
+```bash
+python -m venv .venv
+```
+
+vznikne lokálne prostredie, do ktorého inštalujeme knižnice projektu. Tie sa tým nemiešajú s balíkmi ostatných Python projektov alebo systémovým Pythonom.
+
+Adresár `.venv` necommitujeme do Gitu.
+
+## Dependency
+
+Externá knižnica, od ktorej aplikácia závisí.
+
+BranchDesk momentálne používa napríklad:
+- FastAPI,
+- Uvicorn,
+- HTTPX,
+- pytest.
+
+Ich požadované verzie sú zapísané v `requirements.txt`.
+
+## pip
+
+Python package installer.
+
+```bash
+pip install -r requirements.txt
+```
+
+prečíta zoznam dependencies a nainštaluje ich do aktívneho Python prostredia.
+
+## FastAPI
+
+Python framework na tvorbu webových API.
+
+V projekte objekt:
+
+```python
+app = FastAPI(...)
+```
+
+reprezentuje našu webovú aplikáciu a registrujeme doň jednotlivé endpointy.
+
+## Endpoint
+
+Konkrétna kombinácia HTTP metódy a URL cesty, ktorú API obsluhuje.
+
+Napríklad:
+
+```text
+GET /health
+```
+
+znamená: ak klient pošle HTTP GET request na cestu `/health`, FastAPI zavolá našu príslušnú Python funkciu.
+
+## HTTP request a response
+
+**Request** je požiadavka klienta na server.
+
+Príklad:
+```text
+GET /health
+```
+
+**Response** je odpoveď servera, napríklad HTTP status `200 OK` a JSON telo.
+
+## JSON
+
+Textový formát na prenos štruktúrovaných dát.
+
+Náš health endpoint vracia napríklad:
+
+```json
+{
+  "status": "ok",
+  "service": "branchdesk",
+  "node_id": "node1"
+}
+```
+
+## ASGI
+
+**Asynchronous Server Gateway Interface** je štandardné rozhranie medzi Python webovou aplikáciou a webovým serverom.
+
+FastAPI je ASGI aplikácia. Samotný FastAPI objekt neotvára TCP port; na jeho spustenie používame ASGI server, v našom prípade Uvicorn.
+
+## Uvicorn
+
+ASGI server, ktorý reálne spustí FastAPI aplikáciu a začne počúvať HTTP požiadavky.
+
+```bash
+python -m uvicorn app.main:app --reload
+```
+
+Význam `app.main:app`:
+- `app.main` = Python modul `app/main.py`,
+- posledné `app` = premenná `app = FastAPI(...)` v tomto module.
+
+`--reload` počas vývoja automaticky reštartuje server po zmene zdrojového kódu.
+
+## APIRouter
+
+FastAPI objekt slúžiaci na rozdelenie endpointov do viacerých súborov.
+
+Namiesto toho, aby všetky endpointy boli v `main.py`, môžeme mať napríklad:
+- `api/health.py`,
+- neskôr `api/tickets.py`,
+- neskôr `api/sync.py`.
+
+Router sa potom pripojí do hlavnej aplikácie.
+
+## Environment variable
+
+Hodnota dodaná procesu zvonka namiesto napevno zapísanej v kóde.
+
+V projekte:
+
+```text
+NODE_ID=node1
+```
+
+Rovnaký kód tak môže na rôznych uzloch fungovať s rôznou identitou.
+
+## Swagger UI / OpenAPI
+
+FastAPI automaticky generuje popis API podľa definovaných endpointov.
+
+Po spustení aplikácie je interaktívne rozhranie dostupné na:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+Endpointy sa z neho dajú aj priamo skúšať.
+
+## pytest
+
+Testovací framework pre Python.
+
+Súbory `tests/test_*.py` obsahujú automatické testy, ktoré overujú očakávané správanie aplikácie.
+
+## Smoke test
+
+Jednoduchý test základnej funkčnosti.
+
+Naše prvé testy neriešia celú business logiku. Overujú iba to, že:
+- API sa dá načítať,
+- základný endpoint odpovie,
+- health endpoint vráti očakávanú štruktúru.
+
+## Prečo používame python -m pytest
+
+Príkaz:
+
+```bash
+python -m pytest
+```
+
+spustí pytest ako Python modul cez rovnaký interpreter, ktorý používame pre projekt.
+
+Je to zároveň robustnejšie z pohľadu import path. Pri overovaní Etapy 1 standalone príkaz `pytest` v jednom prostredí nevedel importovať package `app`, zatiaľ čo `python -m pytest` fungoval korektne.
