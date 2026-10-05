@@ -17,7 +17,8 @@ Pracovná aplikačná doména je **BranchDesk** – jednoduchý distribuovaný s
 - `GET /`,
 - `GET /health`,
 - identita uzla cez environment variable `NODE_ID`,
-- automatické smoke testy.
+- automatické smoke testy,
+- spustenie API v Docker Compose.
 
 ## Rýchle lokálne spustenie – Windows PowerShell
 
@@ -40,6 +41,23 @@ Testy:
 ```bash
 python -m pytest -q
 ```
+
+## Spustenie cez Docker Compose – Windows PowerShell
+
+Spusti Docker Desktop, potom z koreňa repozitára:
+
+```powershell
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+API bude dostupné na `http://127.0.0.1:8000`; stav uzla overíš na
+`http://127.0.0.1:8000/health`. Predvolené `NODE_ID` je `node1`. Zastavenie:
+
+```powershell
+docker compose -f docker/docker-compose.yml down
+```
+
+Toto zatiaľ spúšťa iba API. PostgreSQL a ďalšie uzly ešte nie sú zahrnuté.
 
 ## Predbežný stack
 

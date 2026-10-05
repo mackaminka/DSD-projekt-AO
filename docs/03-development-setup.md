@@ -58,6 +58,31 @@ $env:NODE_ID="node1"
 python -m uvicorn app.main:app --reload
 ```
 
+## Spustenie API cez Docker Compose – Windows PowerShell
+
+Spusti Docker Desktop a z koreňa repozitára vykonaj:
+
+```powershell
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+API počúva na `http://127.0.0.1:8000`; uzol možno skontrolovať na
+`http://127.0.0.1:8000/health`. `NODE_ID` má predvolenú hodnotu `node1`;
+možno ju zmeniť pred spustením:
+
+```powershell
+$env:NODE_ID="node2"
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+Zastavenie kontajnera:
+
+```powershell
+docker compose -f docker/docker-compose.yml down
+```
+
+Compose konfigurácia zatiaľ obsahuje iba API, bez PostgreSQL a ďalších uzlov.
+
 ## Testy
 
 ```bash

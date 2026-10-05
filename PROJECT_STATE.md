@@ -57,6 +57,7 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] testy overené príkazom `python -m pytest -q`
 - [ ] lokálne spustenie potvrdené Adamom
 - [ ] lokálne spustenie potvrdené druhým členom tímu
+- [x] Docker image a Compose konfigurácia pre jedno API
 
 ### Etapa 2 – databáza a tickety
 
@@ -72,7 +73,7 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 
 ### Neskoršie etapy
 
-- [ ] Dockerizácia jedného uzla
+- [x] Dockerizácia jedného API uzla (zatiaľ bez databázy)
 - [ ] persistentný DB volume
 - [ ] tri lokálne uzly
 - [ ] node-to-node komunikácia
@@ -213,11 +214,35 @@ requirements.txt
 .env.example
 ```
 
+### Docker Compose – jedno API
+
+Z koreňa repozitára po spustení Docker Desktop:
+
+```powershell
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+API bude na `http://127.0.0.1:8000`; predvolený `NODE_ID` je `node1`.
+Zastavenie:
+
+```powershell
+docker compose -f docker/docker-compose.yml down
+```
+
+Compose zatiaľ nespúšťa PostgreSQL ani ďalšie uzly.
+
+Overenie v AI nástrojovom prostredí: `docker compose config --quiet` prešlo.
+Build a spustenie kontajnera sa nepodarilo overiť, pretože Docker Desktop engine
+nebežal. Testy aplikácie neboli spustené; použitý terminálový Python nemal
+dostupný modul `pytest`. Spustenie na počítačoch členov tímu zatiaľ nie je
+potvrdené.
+
 ---
 
 ## Predpokladaný ďalší postup práce
 
 Najbližší väčší krok je **Etapa 2 – lokálna PostgreSQL databáza a CRUD ticketov**.
+Dockerizované jedno API je pripravené, no zatiaľ neobsahuje databázu.
 
 Predbežný postup:
 

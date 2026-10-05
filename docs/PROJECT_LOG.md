@@ -67,3 +67,21 @@ Pri skúške sa ukázalo, že standalone `pytest` v použitom prostredí nemal k
 
 ### Ďalší krok
 Etapa 2: PostgreSQL + SQLAlchemy + Alembic + minimálny model a CRUD ticketov.
+
+---
+
+## 2026-10-05 – Docker Compose pre jedno API
+
+### Urobené
+- pridaný `docker/Dockerfile` pre aktuálnu FastAPI aplikáciu,
+- pridaný `docker/docker-compose.yml` s build kontextom koreňa repozitára,
+- Compose predvolene nastavuje `NODE_ID=node1` a publikuje port `8000`,
+- doplnené Windows PowerShell run/stop príkazy do README a development setupu.
+
+### Overenie
+- `docker compose -f docker/docker-compose.yml config --quiet` prešlo.
+- Build a spustenie cez `up --build -d` nebolo možné overiť, pretože Docker Desktop engine nebežal.
+- Testy aplikácie neboli spustené; v terminálovom Pythone nebol dostupný modul `pytest`.
+
+### Aktuálne obmedzenia
+- Compose spúšťa iba API; PostgreSQL, persistentná DB a ďalšie uzly nie sú súčasťou konfigurácie.
