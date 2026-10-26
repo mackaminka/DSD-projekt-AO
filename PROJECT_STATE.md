@@ -15,7 +15,7 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 **0.1.0 – minimálna FastAPI aplikácia**
 
-Aktualizované: **2026-09-29**
+Aktualizované: **2026-10-26**
 
 ## Aktuálny cieľ projektu
 
@@ -55,9 +55,10 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] `NODE_ID` čítané z environment variable
 - [x] automatické smoke testy
 - [x] testy overené príkazom `python -m pytest -q`
-- [ ] lokálne spustenie potvrdené Adamom
+- [x] lokálne spustenie potvrdené Adamom
 - [ ] lokálne spustenie potvrdené druhým členom tímu
 - [x] Docker image a Compose konfigurácia pre jedno API
+- [x] Docker build a spustenie jedného API potvrdené Adamom
 
 ### Etapa 2 – databáza a tickety
 
@@ -146,23 +147,10 @@ $env:NODE_ID="node1"
 python -m uvicorn app.main:app --reload
 ```
 
-API bude dostupné na:
-
-```text
-http://127.0.0.1:8000
-```
-
-Health:
-
-```text
-http://127.0.0.1:8000/health
-```
-
-Automatická FastAPI dokumentácia:
-
-```text
-http://127.0.0.1:8000/docs
-```
+API:
+- `http://127.0.0.1:8000`
+- health: `http://127.0.0.1:8000/health`
+- Swagger: `http://127.0.0.1:8000/docs`
 
 ## Ako projekt spustiť – Linux/macOS
 
@@ -179,8 +167,6 @@ python -m uvicorn app.main:app --reload
 
 ## Ako spustiť testy
 
-Z koreňa repozitára:
-
 ```bash
 python -m pytest -q
 ```
@@ -193,28 +179,9 @@ Aktuálne očakávanie:
 
 Dňa 2026-09-29 boli oba testy úspešne spustené v pomocnom vývojovom prostredí.
 
-Dôležité: používame `python -m pytest`, nie iba `pytest`, aby bol koreň projektu spoľahlivo v Python import path aj v prostrediach, kde standalone `pytest` príkaz nastaví cestu inak.
-
 ---
 
-## Aktuálna štruktúra relevantná pre runtime
-
-```text
-app/
-├── __init__.py
-├── main.py
-└── api/
-    ├── __init__.py
-    └── health.py
-
-tests/
-└── test_health.py
-
-requirements.txt
-.env.example
-```
-
-### Docker Compose – jedno API
+## Docker Compose – jedno API
 
 Z koreňa repozitára po spustení Docker Desktop:
 
@@ -222,41 +189,56 @@ Z koreňa repozitára po spustení Docker Desktop:
 docker compose -f docker/docker-compose.yml up --build -d
 ```
 
-API bude na `http://127.0.0.1:8000`; predvolený `NODE_ID` je `node1`.
+Overenie:
+
+```powershell
+docker compose -f docker/docker-compose.yml ps
+Invoke-RestMethod http://127.0.0.1:8000/
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-WebRequest http://127.0.0.1:8000/docs -UseBasicParsing
+```
+
 Zastavenie:
 
 ```powershell
 docker compose -f docker/docker-compose.yml down
 ```
 
-Compose zatiaľ nespúšťa PostgreSQL ani ďalšie uzly.
+### Overené 2026-10-26 na Adamovom PC
 
-Overenie v AI nástrojovom prostredí: `docker compose config --quiet` prešlo.
-Build a spustenie kontajnera sa nepodarilo overiť, pretože Docker Desktop engine
-nebežal. Testy aplikácie neboli spustené; použitý terminálový Python nemal
-dostupný modul `pytest`. Spustenie na počítačoch členov tímu zatiaľ nie je
-potvrdené.
+- Docker image sa úspešne postavil cez `build --no-cache`.
+- Compose kontajner `docker-branchdesk-1` bol v stave `Up`.
+- port mapping bol `8000:8000`.
+- `GET /` vrátil BranchDesk odpoveď.
+- `GET /health` vrátil `status=ok`, `service=branchdesk`, `node_id=node1`.
+- `GET /docs` vrátil HTTP `200 OK` a Swagger HTML.
+- Uvicorn log potvrdil všetky tri requesty ako `200 OK`.
+
+Compose stále spúšťa iba API; PostgreSQL ani ďalšie uzly zatiaľ nie sú zahrnuté.
 
 ---
 
 ## Predpokladaný ďalší postup práce
 
-Najbližší väčší krok je **Etapa 2 – lokálna PostgreSQL databáza a CRUD ticketov**.
-Dockerizované jedno API je pripravené, no zatiaľ neobsahuje databázu.
+Najbližší väčší krok je **Etapa 2 – PostgreSQL databáza a CRUD ticketov**.
+
+Keďže Docker Compose už reálne funguje, databázu budeme pridávať priamo do Compose namiesto dočasného samostatného lokálneho PostgreSQL.
 
 Predbežný postup:
 
-1. doplniť SQLAlchemy a PostgreSQL driver,
-2. zaviesť centrálnu konfiguráciu aplikácie,
-3. vytvoriť DB session/engine,
-4. navrhnúť minimálny model `Ticket`,
-5. zaviesť Alembic,
-6. vytvoriť prvú migráciu,
-7. pridať REST endpointy pre tickety,
-8. doplniť testy,
-9. aktualizovať tento súbor, PROJECT_LOG a KNOW-HOW.
+1. doplniť SQLAlchemy, PostgreSQL driver a konfiguračnú vrstvu,
+2. pridať PostgreSQL service do Compose,
+3. pridať persistentný DB volume,
+4. vytvoriť DB engine/session,
+5. navrhnúť minimálny model `Ticket`,
+6. zaviesť Alembic,
+7. vytvoriť prvú migráciu,
+8. pridať REST CRUD endpointy,
+9. doplniť DB a API testy,
+10. overiť persistence cez reštart kontajnerov,
+11. aktualizovať PROJECT_STATE, PROJECT_LOG a KNOW-HOW.
 
-Až po stabilnom lokálnom CRUD pôjdeme na Dockerizáciu databázy a aplikácie.
+Po stabilnom jednom uzle s DB prejdeme na tri lokálne uzly.
 
 ---
 
@@ -296,8 +278,6 @@ git pull --rebase
 ```
 
 následne vyriešiť prípadné konflikty, znova spustiť testy a až potom pushnúť.
-
-Pri paralelnej práci sa odporúča dohodnúť, kto práve mení ktoré súbory. Branches môžeme zaviesť neskôr, ak začne byť súbežná práca problematická.
 
 ---
 
