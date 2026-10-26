@@ -19,3 +19,4 @@ def setup_test_db():
             TEST_DB_PATH.unlink()
         except Exception:
             pass
+

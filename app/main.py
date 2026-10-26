@@ -11,8 +11,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import httpx
 import sqlite3
-from fastapi import BackgroundTasks, FastAPI, HTTPException, status
-from fastapi.responses import HTMLResponse
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.api.health import router as health_router
 from app.db import get_db_connection, init_db
@@ -57,8 +57,11 @@ app.include_router(health_router)
 
 
 @app.get("/", tags=["system"])
-def root() -> dict[str, str]:
+def root(request: Request):
     """Basic endpoint proving that the API process is reachable."""
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept and "application/json" not in accept:
+        return RedirectResponse(url="/dashboard")
     return {
         "service": "BranchDesk",
         "message": "BranchDesk API is running.",
