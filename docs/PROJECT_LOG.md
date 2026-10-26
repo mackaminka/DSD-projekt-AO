@@ -46,42 +46,37 @@ Zapisujeme:
 - rozšírený KNOW-HOW o Python/FastAPI pojmy.
 
 ### Overenie
-Testy boli spustené:
-
-```bash
-python -m pytest -q
-```
-
-Výsledok:
-
-```text
-2 passed
-```
-
-Pri skúške sa ukázalo, že standalone `pytest` v použitom prostredí nemal koreň projektu v import path a skončil na `ModuleNotFoundError: app`. Štandardný projektový príkaz preto bude `python -m pytest`.
-
-### Aktuálne obmedzenia
-- databáza ešte nie je implementovaná,
-- health check zatiaľ nekontroluje DB,
-- lokálne spustenie ešte nie je potvrdené na počítačoch oboch členov tímu.
-
-### Ďalší krok
-Etapa 2: PostgreSQL + SQLAlchemy + Alembic + minimálny model a CRUD ticketov.
+`python -m pytest -q` -> `2 passed`.
 
 ---
 
 ## 2026-10-05 – Docker Compose pre jedno API
 
 ### Urobené
-- pridaný `docker/Dockerfile` pre aktuálnu FastAPI aplikáciu,
-- pridaný `docker/docker-compose.yml` s build kontextom koreňa repozitára,
-- Compose predvolene nastavuje `NODE_ID=node1` a publikuje port `8000`,
-- doplnené Windows PowerShell run/stop príkazy do README a development setupu.
+- pridaný `docker/Dockerfile`,
+- pridaný `docker/docker-compose.yml`,
+- Compose predvolene nastavuje `NODE_ID=node1`,
+- port `8000` je publikovaný na hosta.
 
-### Overenie
-- `docker compose -f docker/docker-compose.yml config --quiet` prešlo.
-- Build a spustenie cez `up --build -d` nebolo možné overiť, pretože Docker Desktop engine nebežal.
-- Testy aplikácie neboli spustené; v terminálovom Pythone nebol dostupný modul `pytest`.
+### Pôvodné overenie
+- Compose konfigurácia prešla validačným príkazom.
+- Build a runtime vtedy neboli potvrdené na reálnom PC.
 
-### Aktuálne obmedzenia
-- Compose spúšťa iba API; PostgreSQL, persistentná DB a ďalšie uzly nie sú súčasťou konfigurácie.
+---
+
+## 2026-10-26 – Docker runtime potvrdený na Adamovom PC
+
+### Overené
+- čistý `docker compose ... build --no-cache` prešiel,
+- kontajner `docker-branchdesk-1` sa spustil a bol v stave `Up`,
+- Uvicorn úspešne počúva na `0.0.0.0:8000`,
+- `GET /` -> `200 OK`,
+- `GET /health` -> `200 OK`, `node_id=node1`,
+- `GET /docs` -> `200 OK` a Swagger UI HTML,
+- Git working tree bol čistý a `main` bol synchronizovaný s `origin/main`.
+
+### Poznámka k diagnostike
+Pôvodný one-liner na výpis `app.routes` zlyhal na `AttributeError: '_IncludedRouter' object has no attribute 'path'`. Toto nie je chyba aplikácie; v kolekcii routes sa nachádza interný objekt bez atribútu `path`. Samotné `app.docs_url` bolo `/docs` a endpoint bol následne potvrdený HTTP 200.
+
+### Ďalší krok
+Pridať PostgreSQL priamo do Docker Compose, persistentný volume, SQLAlchemy/Alembic a prvý model `Ticket`.
