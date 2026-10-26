@@ -29,7 +29,7 @@ docker compose up
 ```
 
 ## Persistent volume
-Úložisko, ktorého životný cyklus nie je viazaný na konkrétny kontajner. Použijeme ho pre PostgreSQL, aby dáta prežili reštart alebo opätovné vytvorenie DB kontajnera.
+Úložisko, ktorého životný cyklus nie je viazaný na konkrétny kontajner. V súčasnom Compose má každý uzol vlastný volume pre svoj SQLite súbor; samostatná PostgreSQL databáza je plánovaná neskôr.
 
 ## REST API
 Rozhranie pre komunikáciu cez HTTP.
@@ -296,3 +296,16 @@ python -m pytest
 spustí pytest ako Python modul cez rovnaký interpreter, ktorý používame pre projekt.
 
 Je to zároveň robustnejšie z pohľadu import path. Pri overovaní Etapy 1 standalone príkaz `pytest` v jednom prostredí nevedel importovať package `app`, zatiaľ čo `python -m pytest` fungoval korektne.
+
+## Implementácia Outbox patternu v projekte
+
+Keď uzol vykoná zmenu (vytvorenie stanice, zmena stavu, zmazanie), okrem lokálnej tabuľky `charging_stations` zapíše pre každý susedný uzol záznam do tabuľky `sync_outbox` so statusom `pending` a unikátnym UUID (`operation_id`).
+
+Výhoda:
+- Ak je cieľový uzol vypnutý alebo sieť odpojená, zmena sa nestratí, ale zostáva bezpečne v databáze.
+- Sync worker na pozadí periodicky skúša odoslať `pending` operácie. Hneď po reconnecte sa uzly automaticky zosúladia.
+
+## Implementácia Idempotencie v projekte
+
+Prijímajúci uzol si pri endpointu `POST /sync/apply` eviduje každé spracované `operation_id` v tabuľke `applied_operations`.
+Ak v dôsledku sieťového retry príde tá istá operácia viackrát, cieľový uzol ju nevykoná znova, iba vráti `already_applied`. Tým sa predchádza nechceným duplikátom alebo nekonzistenciám.

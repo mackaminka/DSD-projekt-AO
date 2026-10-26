@@ -18,7 +18,7 @@ Pracovná aplikačná doména je **BranchDesk** – jednoduchý distribuovaný s
 - `GET /health`,
 - identita uzla cez environment variable `NODE_ID`,
 - automatické smoke testy,
-- spustenie API v Docker Compose.
+- spustenie troch API uzlov v Docker Compose, každý s vlastnou SQLite DB a volume.
 
 ## Rýchle lokálne spustenie – Windows PowerShell
 
@@ -42,7 +42,7 @@ Testy:
 python -m pytest -q
 ```
 
-## Spustenie cez Docker Compose – Windows PowerShell
+## Spustenie troch uzlov cez Docker Compose – Windows PowerShell
 
 Spusti Docker Desktop, potom z koreňa repozitára:
 
@@ -50,14 +50,52 @@ Spusti Docker Desktop, potom z koreňa repozitára:
 docker compose -f docker/docker-compose.yml up --build -d
 ```
 
-API bude dostupné na `http://127.0.0.1:8000`; stav uzla overíš na
-`http://127.0.0.1:8000/health`. Predvolené `NODE_ID` je `node1`. Zastavenie:
+Uzly budú dostupné na:
+
+- NODE1: `http://127.0.0.1:8001`
+- NODE2: `http://127.0.0.1:8002`
+- NODE3: `http://127.0.0.1:8003`
+
+Každý uzol má vlastný SQLite súbor `stations.db` v samostatnom Docker volume.
+Objem dát zostane zachovaný po zastavení alebo opätovnom vytvorení kontajnerov.
+Zastavenie bez odstránenia volumes:
 
 ```powershell
 docker compose -f docker/docker-compose.yml down
 ```
 
-Toto zatiaľ spúšťa iba API. PostgreSQL a ďalšie uzly ešte nie sú zahrnuté.
+**Poznámka:** PostgreSQL je plánovaný cieľ, ale aplikácia sa zatiaľ pripája na
+SQLite. Compose preto persistuje aktuálnu SQLite databázu každého uzla; nepridáva
+nepoužívané PostgreSQL služby. `docker compose down -v` volumes aj ich dáta
+odstráni.
+
+Táto konfigurácia je základná simulácia troch uzlov na jednom počítači.
+Overuje viacero inštancií aplikácie, ale nie multi-host sieťovanie; sama osebe
+nepredstavuje plnohodnotné nasadenie pre hodnotenie.
+
+## Docker Swarm a Overlay sieť
+
+Pre požadované multi-host nasadenie na troch VM alebo Docker hostiteľoch je
+pripravený override
+`docker/docker-compose.swarm.yml`. Na troch Swarm uzloch nastav štítky
+`branchdesk-node=node1`, `branchdesk-node=node2` a `branchdesk-node=node3`,
+aby každý uzol služby ostal na vlastnom hostiteľovi so svojím lokálnym
+persistentným volume. Docker Swarm overlay network umožní kontajnerom
+komunikovať naprieč hostiteľmi. Vytvor sieť a publikuj rovnaký image do
+registra, ktorý je dostupný všetkým Swarm uzlom:
+
+```powershell
+docker network create --driver overlay --attachable branchdesk-overlay
+$env:BRANCHDESK_IMAGE="ghcr.io/OWNER/branchdesk:latest"
+docker build -f docker/Dockerfile -t $env:BRANCHDESK_IMAGE .
+docker push $env:BRANCHDESK_IMAGE
+docker stack deploy -c docker/docker-compose.yml -c docker/docker-compose.swarm.yml branchdesk
+```
+
+`OWNER` nahraď účtom alebo organizáciou v registri. Návod na inicializáciu
+Swarmu a označenie uzlov je v
+[docs/03-development-setup.md](docs/03-development-setup.md). Swarm konfigurácia
+ani multi-host persistencia zatiaľ neboli overené na reálnom klastri.
 
 ## Predbežný stack
 

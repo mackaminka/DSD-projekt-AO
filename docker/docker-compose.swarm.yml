@@ -1,0 +1,29 @@
+services:
+  node1:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node1
+      restart_policy:
+        condition: on-failure
+
+  node2:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node2
+      restart_policy:
+        condition: on-failure
+
+  node3:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node3
+      restart_policy:
+        condition: on-failure
+
+networks:
+  branchdesk:
+    external: true
+    name: branchdesk-overlay

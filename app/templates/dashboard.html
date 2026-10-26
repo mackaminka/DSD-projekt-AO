@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BranchDesk • Nabíjacie Stanice</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.15);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.15);
+      --purple: #8b5cf6;
+      --purple-bg: rgba(139, 92, 246, 0.15);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--card-border);
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .logo-area {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: white;
+      font-weight: 800;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 1.1rem;
+      letter-spacing: 0.5px;
+    }
+
+    .title-group h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .title-group p {
+      color: var(--text-muted);
+      font-size: 0.875rem;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .current-node-badge {
+      background: #1e293b;
+      border: 1px solid #3b82f6;
+      color: #60a5fa;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .docs-btn {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.875rem;
+      padding: 6px 12px;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      transition: all 0.2s;
+    }
+    .docs-btn:hover {
+      background: var(--card-border);
+      color: #fff;
+    }
+
+    /* Node Status Bar */
+    .status-section {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 28px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+    }
+
+    .status-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .status-header h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .refresh-nodes-btn {
+      background: transparent;
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .refresh-nodes-btn:hover {
+      background: #334155;
+      color: #fff;
+    }
+
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .node-card {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      position: relative;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .node-card.is-self {
+      border-color: #3b82f6;
+      background: rgba(59, 130, 246, 0.05);
+    }
+
+    .node-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .node-name {
+      font-weight: 700;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .self-pill {
+      background: #2563eb;
+      color: white;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .status-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      text-transform: uppercase;
+    }
+    .status-indicator.online {
+      background: var(--success-bg);
+      color: #34d399;
+    }
+    .status-indicator.offline {
+      background: var(--danger-bg);
+      color: #f87171;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .dot.online {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+    .dot.offline {
+      background: #ef4444;
+    }
+
+    .node-details {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .db-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Main Layout */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Card Panels */
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+    }
+
+    .panel-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Form */
+    .form-group {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    input, select {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    .quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .chip {
+      background: #334155;
+      color: var(--text-muted);
+      border: none;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .chip:hover {
+      background: #475569;
+      color: #fff;
+    }
+
+    .submit-btn {
+      width: 100%;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .submit-btn:hover {
+      background: var(--primary-hover);
+    }
+
+    .toast {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-top: 12px;
+      display: none;
+    }
+    .toast.success {
+      background: var(--success-bg);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      display: block;
+    }
+    .toast.error {
+      background: var(--danger-bg);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      display: block;
+    }
+
+    /* Stations List */
+    .stations-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .station-card {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .station-card:hover {
+      border-color: #475569;
+    }
+
+    .station-info {
+      flex: 1;
+    }
+
+    .station-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .station-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .badge.free {
+      background: var(--success-bg);
+      color: #34d399;
+    }
+    .badge.charging {
+      background: var(--warning-bg);
+      color: #fbbf24;
+    }
+    .badge.offline {
+      background: var(--danger-bg);
+      color: #f87171;
+    }
+    .badge.reserved {
+      background: var(--purple-bg);
+      color: #c084fc;
+    }
+
+    .station-specs {
+      display: flex;
+      gap: 14px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .spec-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Station Actions */
+    .station-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .action-btn {
+      background: #1e293b;
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .action-btn:hover {
+      color: #fff;
+      border-color: #64748b;
+    }
+    .action-btn.btn-free:hover {
+      background: var(--success-bg);
+      color: #34d399;
+      border-color: #10b981;
+    }
+    .action-btn.btn-charge:hover {
+      background: var(--warning-bg);
+      color: #fbbf24;
+      border-color: #f59e0b;
+    }
+    .action-btn.btn-offline:hover {
+      background: var(--danger-bg);
+      color: #f87171;
+      border-color: #ef4444;
+    }
+    .action-btn.btn-delete:hover {
+      background: #450a0a;
+      color: #f87171;
+      border-color: #ef4444;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header>
+      <div class="logo-area">
+        <div class="logo-badge">⚡ DSD</div>
+        <div class="title-group">
+          <h1>BranchDesk • Nabíjacie Stanice</h1>
+          <p>Distribuovaný systém nabíjacích staníc pre 3 nezávislé uzly</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="current-node-badge">
+          <span class="dot online"></span>
+          <span>Tento uzol: <strong id="lbl-current-node">...</strong></span>
+        </div>
+        <a href="/docs" target="_blank" class="docs-btn">API Docs (Swagger) ↗</a>
+      </div>
+    </header>
+
+    <!-- Stavový riadok pre uzly a databázy -->
+    <section class="status-section">
+      <div class="status-header">
+        <h2>
+          <span>Stavový panel distribuovaného systému (3 uzly & databázy)</span>
+        </h2>
+        <button class="refresh-nodes-btn" onclick="fetchNodeStatuses()">
+          <span>↻</span> Obnoviť stav
+        </button>
+      </div>
+
+      <div class="nodes-grid" id="nodes-container">
+        <!-- Rendered dynamically -->
+        <div class="empty-state">Načítavam stav uzlov a databáz...</div>
+      </div>
+
+      <!-- Outbox & Sync status bar -->
+      <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--card-border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+          <div style="font-size: 0.85rem;">
+            <span style="color: var(--text-muted);">📦 Čakajúce v Outboxe:</span>
+            <strong id="lbl-outbox-pending" style="color: #60a5fa; font-size: 1rem;">0</strong>
+          </div>
+          <div style="font-size: 0.85rem;">
+            <span style="color: var(--text-muted);">✅ Doručené uzlom:</span>
+            <strong id="lbl-outbox-delivered" style="color: #34d399; font-size: 1rem;">0</strong>
+          </div>
+          <div style="font-size: 0.85rem;">
+            <span style="color: var(--text-muted);">📥 Prijaté z klastra:</span>
+            <strong id="lbl-outbox-applied" style="color: #c084fc; font-size: 1rem;">0</strong>
+          </div>
+        </div>
+        <button class="refresh-nodes-btn" onclick="forceSync()" style="background: rgba(59, 130, 246, 0.15); border-color: #3b82f6; color: #93c5fd; padding: 6px 12px; font-weight: 600;">
+          <span>🔄</span> Vynútiť synchronizáciu
+        </button>
+      </div>
+      <div id="outbox-alert" style="display: none; margin-top: 10px; font-size: 0.8rem; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); color: #fbbf24; padding: 6px 12px; border-radius: 6px;">
+        ⚠️ Niektoré zmeny čakajú na odoslanie offline uzlom. Hneď ako sa uzol pripojí k sieti, worker zmeny automaticky doručí.
+      </div>
+    </section>
+
+    <!-- Main Grid: Form + List -->
+    <div class="main-grid">
+      <!-- Formulár: Pridať stanicu -->
+      <section class="panel">
+        <h2 class="panel-title">
+          <span>+ Pridať novú stanicu</span>
+        </h2>
+
+        <form id="add-station-form" onsubmit="handleCreateStation(event)">
+          <div class="form-group">
+            <label for="station_code">Kód / Názov stanice</label>
+            <input type="text" id="station_code" required placeholder="napr. Aupark Hypercharger">
+            <div class="quick-chips">
+              <button type="button" class="chip" onclick="setStationCode('Aupark Hyper')">Aupark Hyper</button>
+              <button type="button" class="chip" onclick="setStationCode('Avion Fast')">Avion Fast</button>
+              <button type="button" class="chip" onclick="setStationCode('Bory City')">Bory City</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="connector_type">Typ konektora</label>
+            <input type="text" id="connector_type" required placeholder="napr. CCS / Ultra-Fast">
+            <div class="quick-chips">
+              <button type="button" class="chip" onclick="setConnector('CCS / Ultra-Fast')">CCS / Ultra-Fast</button>
+              <button type="button" class="chip" onclick="setConnector('Type 2 / AC')">Type 2 / AC</button>
+              <button type="button" class="chip" onclick="setConnector('CHAdeMO 50kW')">CHAdeMO</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="max_power_kw">Max výkon (kW)</label>
+            <input type="number" id="max_power_kw" min="1" max="1000" value="150" required>
+            <div class="quick-chips">
+              <button type="button" class="chip" onclick="setPower(22)">22 kW</button>
+              <button type="button" class="chip" onclick="setPower(50)">50 kW</button>
+              <button type="button" class="chip" onclick="setPower(150)">150 kW</button>
+              <button type="button" class="chip" onclick="setPower(350)">350 kW</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="status">Počiatočný stav</label>
+            <select id="status">
+              <option value="free">Voľná (free)</option>
+              <option value="charging">Nabíja sa (charging)</option>
+              <option value="reserved">Rezervovaná (reserved)</option>
+              <option value="offline">Mimo prevádzky (offline)</option>
+            </select>
+          </div>
+
+          <button type="submit" class="submit-btn" id="btn-submit">
+            <span>+</span> Uložiť stanicu do DB
+          </button>
+
+          <div id="form-toast" class="toast"></div>
+        </form>
+      </section>
+
+      <!-- Zoznam staníc -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>Zoznam staníc na tomto uzle</span>
+          <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 500;" id="stations-count">Načítavam...</span>
+        </div>
+
+        <div class="stations-list" id="stations-container">
+          <div class="empty-state">Načítavam stanice...</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // Quick fill helpers
+    function setStationCode(val) { document.getElementById('station_code').value = val; }
+    function setConnector(val) { document.getElementById('connector_type').value = val; }
+    function setPower(val) { document.getElementById('max_power_kw').value = val; }
+
+    // Toast helper
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('form-toast');
+      toast.textContent = msg;
+      toast.className = 'toast ' + type;
+      setTimeout(() => { toast.style.display = 'none'; }, 4000);
+    }
+
+    // Fetch and render Node Statuses
+    async function fetchNodeStatuses() {
+      try {
+        const res = await fetch('/nodes/status');
+        if (!res.ok) throw new Error('Chyba načítania uzlov');
+        const data = await res.json();
+
+        document.getElementById('lbl-current-node').textContent = data.current_node_id.toUpperCase();
+
+        const container = document.getElementById('nodes-container');
+        container.innerHTML = data.nodes.map(node => {
+          const isOnline = node.status === 'online';
+          const isSelf = node.is_self;
+          return `
+            <div class="node-card ${isSelf ? 'is-self' : ''}">
+              <div class="node-card-top">
+                <span class="node-name">
+                  ${node.name}
+                  ${isSelf ? '<span class="self-pill">Tento uzol</span>' : ''}
+                </span>
+                <span class="status-indicator ${isOnline ? 'online' : 'offline'}">
+                  <span class="dot ${isOnline ? 'online' : 'offline'}"></span>
+                  ${isOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <div class="node-details">
+                <div class="db-line">
+                  <span>💾 Databáza:</span>
+                  <strong style="color: ${node.db_status === 'online' ? '#34d399' : '#f87171'}">
+                    ${node.db_status === 'online' ? 'Pripojená' : 'Nedostupná'}
+                  </strong>
+                </div>
+                <div style="font-size: 0.75rem; color: #64748b;">
+                  ${node.message} • ${node.url}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // Fetch and render Stations
+    async function fetchStations() {
+      try {
+        const res = await fetch('/stations');
+        if (!res.ok) throw new Error('Nepodarilo sa načítať stanice');
+        const stations = await res.json();
+
+        document.getElementById('stations-count').textContent = `Spolu: ${stations.length} staníc`;
+
+        const container = document.getElementById('stations-container');
+        if (stations.length === 0) {
+          container.innerHTML = '<div class="empty-state">V databáze zatiaľ nie sú žiadne stanice.</div>';
+          return;
+        }
+
+        container.innerHTML = stations.map(s => {
+          const badgeClass = s.status || 'free';
+          const badgeLabels = {
+            'free': '🟢 Voľná',
+            'charging': '🟡 Nabíja',
+            'offline': '🔴 Mimo prevádzky',
+            'reserved': '🟣 Rezervovaná'
+          };
+          const label = badgeLabels[s.status] || s.status;
+
+          return `
+            <div class="station-card">
+              <div class="station-info">
+                <div class="station-top">
+                  <span class="station-title">${escapeHtml(s.station_code)}</span>
+                  <span class="badge ${badgeClass}">${label}</span>
+                </div>
+                <div class="station-specs">
+                  <span class="spec-item">🔌 ${escapeHtml(s.connector_type)}</span>
+                  <span class="spec-item">⚡ ${s.max_power_kw} kW</span>
+                  <span class="spec-item" style="color: #64748b;">ID: #${s.id}</span>
+                </div>
+              </div>
+              <div class="station-actions">
+                ${s.status !== 'charging' ? `<button class="action-btn btn-charge" onclick="changeStatus(${s.id}, 'charging')">⚡ Obsadiť</button>` : ''}
+                ${s.status !== 'free' ? `<button class="action-btn btn-free" onclick="changeStatus(${s.id}, 'free')">✅ Uvoľniť</button>` : ''}
+                ${s.status !== 'offline' ? `<button class="action-btn btn-offline" onclick="changeStatus(${s.id}, 'offline')">⚠️ Mimo</button>` : ''}
+                <button class="action-btn btn-delete" onclick="deleteStation(${s.id}, '${escapeHtml(s.station_code)}')">✕ Zmazať</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // Create station
+    async function handleCreateStation(e) {
+      e.preventDefault();
+      const code = document.getElementById('station_code').value.trim();
+      const connector = document.getElementById('connector_type').value.trim();
+      const power = parseInt(document.getElementById('max_power_kw').value, 10);
+      const status = document.getElementById('status').value;
+
+      try {
+        const res = await fetch('/stations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            station_code: code,
+            connector_type: connector,
+            max_power_kw: power,
+            status: status
+          })
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Chyba pri ukladaní');
+        }
+
+        showToast(`Stanica "${code}" bola úspešne pridaná do databázy!`, 'success');
+        document.getElementById('add-station-form').reset();
+        document.getElementById('max_power_kw').value = 150;
+        await fetchStations();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Change status
+    async function changeStatus(id, newStatus) {
+      try {
+        const res = await fetch(`/stations/${id}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus })
+        });
+        if (!res.ok) throw new Error('Chyba pri zmene stavu');
+        await fetchStations();
+      } catch (err) {
+        alert('Nepodarilo sa zmeniť stav: ' + err.message);
+      }
+    }
+
+    // Delete station
+    async function deleteStation(id, code) {
+      if (!confirm(`Naozaj chceš zmazať stanicu "${code}"?`)) return;
+      try {
+        const res = await fetch(`/stations/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Chyba pri mazaní');
+        await fetchStations();
+      } catch (err) {
+        alert('Nepodarilo sa zmazať stanicu: ' + err.message);
+      }
+    }
+
+    // Sync & Outbox status
+    async function fetchSyncStatus() {
+      try {
+        const res = await fetch('/sync/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById('lbl-outbox-pending').textContent = data.pending_count;
+        document.getElementById('lbl-outbox-delivered').textContent = data.delivered_count;
+        document.getElementById('lbl-outbox-applied').textContent = data.applied_count;
+        const alertBox = document.getElementById('outbox-alert');
+        if (data.pending_count > 0) {
+          alertBox.style.display = 'block';
+        } else {
+          alertBox.style.display = 'none';
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function forceSync() {
+      try {
+        const res = await fetch('/sync/flush', { method: 'POST' });
+        const result = await res.json();
+        await fetchSyncStatus();
+        await fetchNodeStatuses();
+        await fetchStations();
+        showToast(`Synchronizácia prebehla: Doručené: ${result.delivered}, Offline/čakajúce: ${result.failed}`, 'success');
+      } catch (err) {
+        showToast('Chyba synchronizácie: ' + err.message, 'error');
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Init
+    fetchNodeStatuses();
+    fetchStations();
+    fetchSyncStatus();
+
+    // Auto-refresh node statuses & outbox every 5 seconds
+    setInterval(() => {
+      fetchNodeStatuses();
+      fetchSyncStatus();
+    }, 5000);
+  </script>
+</body>
+</html>

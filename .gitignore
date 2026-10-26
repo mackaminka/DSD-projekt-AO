@@ -39,6 +39,8 @@ build/
 # Local runtime data
 data/
 postgres-data/
+*.db
+*.sqlite3
 
 # Local Docker overrides
 compose.override.yaml

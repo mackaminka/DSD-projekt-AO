@@ -58,7 +58,7 @@ $env:NODE_ID="node1"
 python -m uvicorn app.main:app --reload
 ```
 
-## Spustenie API cez Docker Compose – Windows PowerShell
+## Spustenie troch uzlov cez Docker Compose – Windows PowerShell
 
 Spusti Docker Desktop a z koreňa repozitára vykonaj:
 
@@ -66,22 +66,62 @@ Spusti Docker Desktop a z koreňa repozitára vykonaj:
 docker compose -f docker/docker-compose.yml up --build -d
 ```
 
-API počúva na `http://127.0.0.1:8000`; uzol možno skontrolovať na
-`http://127.0.0.1:8000/health`. `NODE_ID` má predvolenú hodnotu `node1`;
-možno ju zmeniť pred spustením:
+Adresy API:
 
-```powershell
-$env:NODE_ID="node2"
-docker compose -f docker/docker-compose.yml up --build -d
-```
+- NODE1: `http://127.0.0.1:8001`
+- NODE2: `http://127.0.0.1:8002`
+- NODE3: `http://127.0.0.1:8003`
 
-Zastavenie kontajnera:
+Každý uzol používa vlastný SQLite súbor v samostatnom pomenovanom volume.
+Zastavenie kontajnerov zachová dáta:
 
 ```powershell
 docker compose -f docker/docker-compose.yml down
 ```
 
-Compose konfigurácia zatiaľ obsahuje iba API, bez PostgreSQL a ďalších uzlov.
+Nepoužívaj `down -v`, pokiaľ nechceš zmazať aj databázové volumes.
+Aktuálna aplikácia ešte nepoužíva plánované PostgreSQL; Compose persistuje
+existujúcu SQLite databázu cez `SQLITE_DB_PATH`.
+
+## Docker Swarm – Overlay network
+
+`docker/docker-compose.swarm.yml` dopĺňa lokálny Compose o overlay sieť a
+umiestnenie služieb na označené Swarm uzly. Spusti nasledujúce príkazy na
+Swarm manageri; medzičasom pridaj ďalších hostiteľov pomocou príkazu
+`docker swarm join` vygenerovaného managerom:
+
+Pre základnú simuláciu stačí jeden počítač s Docker Compose. Pre plné
+multi-host overenie musia byť NODE1, NODE2 a NODE3 na troch samostatných VM
+alebo Docker hostiteľoch. Overlay sieť prepája ich kontajnery cez Swarm;
+spustenie troch kontajnerov na jednom hostiteľovi túto vlastnosť netestuje.
+
+```powershell
+docker swarm init
+docker node ls
+docker node update --label-add branchdesk-node=node1 <NODE1-NAME>
+docker node update --label-add branchdesk-node=node2 <NODE2-NAME>
+docker node update --label-add branchdesk-node=node3 <NODE3-NAME>
+docker network create --driver overlay --attachable branchdesk-overlay
+```
+
+`<NODE*-NAME>` nahraď menom príslušného uzla z `docker node ls`. Ak manager
+tiež hostuje NODE1, priraď mu štítok `node1`; každému zvyšného Swarm hostiteľa
+priraď iný požadovaný štítok. Potom nastav image v dostupnom registry a
+nasadíš stack:
+
+```powershell
+$env:BRANCHDESK_IMAGE="ghcr.io/OWNER/branchdesk:latest"
+docker build -f docker/Dockerfile -t $env:BRANCHDESK_IMAGE .
+docker push $env:BRANCHDESK_IMAGE
+docker stack deploy -c docker/docker-compose.yml -c docker/docker-compose.swarm.yml branchdesk
+docker stack services branchdesk
+```
+
+Pred prvým `docker stack deploy` nahraď `OWNER` účtom/organizáciou v registry.
+Swarm ignoruje Compose `build`, preto musí byť image v registry dostupný pre
+všetky Swarm hosty. Per-node volumes používajú lokálny Docker storage a
+placement constraints udržiavajú každý uzol na jeho hostiteľovi; pri strate
+hostiteľa sa jeho dáta automaticky nepremigrujú.
 
 ## Testy
 

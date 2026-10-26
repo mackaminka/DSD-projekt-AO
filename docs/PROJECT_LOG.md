@@ -78,5 +78,138 @@ Zapisujeme:
 ### Poznámka k diagnostike
 Pôvodný one-liner na výpis `app.routes` zlyhal na `AttributeError: '_IncludedRouter' object has no attribute 'path'`. Toto nie je chyba aplikácie; v kolekcii routes sa nachádza interný objekt bez atribútu `path`. Samotné `app.docs_url` bolo `/docs` a endpoint bol následne potvrdený HTTP 200.
 
-### Ďalší krok
-Pridať PostgreSQL priamo do Docker Compose, persistentný volume, SQLAlchemy/Alembic a prvý model `Ticket`.
+### Aktuálne obmedzenia
+- Compose spúšťa iba API; PostgreSQL, persistentná DB a ďalšie uzly nie sú súčasťou konfigurácie.
+
+---
+
+## 2026-10-05 – SQLite databáza a nabíjacie stanice v app/main.py
+
+### Urobené
+- upravený `app/main.py` s pripojením na SQLite databázu cez štandardný modul `sqlite3`,
+- pri štarte aplikácie (FastAPI `lifespan`) sa vytvorí tabuľka `charging_stations` (stĺpce `id`, `station_code`, `connector_type`, `status`, `max_power_kw`),
+- automatické vloženie 2 staníc pri prázdnej tabuľke:
+  - `OC Central Ultra` (`CCS / Ultra-Fast`, `free`, `150`),
+  - `Landererova Normal` (`Type 2 / AC`, `charging`, `22`),
+- pridaný endpoint `GET /stations`, ktorý vracia zoznam staníc ako JSON,
+- zachované existujúce endpointy `GET /` a `GET /health`,
+- vyriešené priame spúšťanie pridaním koreňa projektu do `sys.path` a `if __name__ == "__main__"`,
+- pridané pravidlá do `.gitignore` pre `*.db` a `*.sqlite3`,
+- pridaný test `tests/test_stations.py`.
+
+### Overenie
+- Testy spustené príkazom:
+  ```bash
+  python -m pytest -q
+  ```
+- Výsledok v AI nástrojovom prostredí: `3 passed` (overené automatickými testami, zatiaľ neoverené manuálne človekom v UI).
+
+---
+
+## 2026-10-05 – Kompletné CRUD operácie pre nabíjacie stanice
+
+### Urobené
+- vytvorený modelový súbor `app/models/station.py` s Pydantic schémami (`StationBase`, `StationCreate`, `StationStatusUpdate`, `StationResponse`),
+- implementované kompletné CRUD REST endpointy v `app/main.py`:
+  - `GET /stations` – zoznam všetkých staníc,
+  - `GET /stations/{station_id}` – detail stanice s 404 ošetrením,
+  - `POST /stations` – vytvorenie novej stanice (status 201),
+  - `PATCH /stations/{station_id}/status` – zmena stavu stanice (napr. `free` -> `charging`),
+  - `DELETE /stations/{station_id}` – zmazanie stanice s 404 ošetrením,
+- rozšírené testy v `tests/test_stations.py` pokrývajúce všetky CRUD operácie vrátane 404 chybových stavov.
+
+### Overenie
+- Testy spustené príkazom:
+  ```bash
+  python -m pytest -v
+  ```
+- Výsledok v AI nástrojovom prostredí: `7 passed` (overené automatizovaným testovacím balíkom).
+
+---
+
+## 2026-10-05 – Vytvorenie Dashboardu s GUI a stavovým riadkom klastra
+
+### Urobené
+- vytvorená moderná webová šablóna `app/templates/dashboard.html`:
+  - responzívne, moderné UI s tmavým motívom (dark mode),
+  - interaktívny formulár na rýchle pridávanie nových staníc vrátane predvolieb konektorov a výkonu,
+  - dynamický zoznam staníc so štítkami stavu (`free`, `charging`, `offline`, `reserved`),
+  - tlačidlá na okamžitú zmenu stavu stanice a vymazanie stanice,
+  - stavový riadok klastra zobrazujúci stav všetkých 3 uzlov a ich databáz so svetelnou indikáciou (zelená/červená) a automatickým obnovovaním každých 6 sekúnd,
+- pridané endpointy v `app/main.py`:
+  - `GET /dashboard` (HTMLResponse) – servovanie webového rozhrania,
+  - `GET /nodes/status` – overenie lokálnej databázy a pingovanie ostatných uzlov klastra cez `httpx`,
+- pridané testy pre `/dashboard` a `/nodes/status` v `tests/test_stations.py`.
+
+### Overenie
+- Testy spustené príkazom:
+  ```bash
+  python -m pytest -v
+  ```
+- Výsledok v AI nástrojovom prostredí: `9 passed`.
+
+---
+
+## 2026-10-05 – Implementácia Outbox patternu, Idempotentnej replikácie a Sync Workera
+
+### Urobené
+- vytvorený modul `app/db.py` s centrálnym pripojením a tabuľkami:
+  - `charging_stations` – doménová tabuľka staníc,
+  - `sync_outbox` – trvalé ukladanie neodoslaných replikačných operácií (`operation_id` UUID, `target_node`, `payload`, `status='pending'`),
+  - `applied_operations` – evidencia spracovaných UUID pre garantovanú idempotenciu,
+- vytvorený modul `app/services/sync.py`:
+  - `record_outbox_operation` – automatický zápis zmien pre všetky peer uzly,
+  - `apply_incoming_sync` – idempotentné spracovanie prichádzajúcich replikačných balíčkov (preskočenie duplikátov bez chyby),
+  - `flush_outbox` – odosielanie pending operácií s pre-flight health kontrolou peer uzlov (okamžitá detekcia offline uzlov bez zbytočného timeoutovania),
+  - `get_sync_status` – štatistika čakajúcich, doručených a aplikovaných zmien,
+- napojenie v `app/main.py`:
+  - pri vytvorení, zmene stavu alebo zmazaní stanice sa operácia automaticky zaeviduje do `sync_outbox` a spustí okamžitý flush na pozadí,
+  - pridaný asynchrónny background worker v `lifespan` periodicky spúšťajúci flush každých 5 sekúnd,
+  - pridané REST endpointy: `POST /sync/apply`, `POST /sync/flush`, `GET /sync/status`,
+- aktualizácia [app/templates/dashboard.html](file:///c:/Users/PC/Desktop/DSD-projekt-AO/app/templates/dashboard.html):
+  - zobrazenie počítadla čakajúcich Outbox operácií, doručených operácií a aplikovaných operácií,
+  - tlačidlo "🔄 Vynútiť synchronizáciu",
+  - upozornenie pri výpadku peer uzla s garanciou automatického doručenia po reconnecte,
+- vytvorený komplexný testovací súbor [tests/test_sync.py](file:///c:/Users/PC/Desktop/DSD-projekt-AO/tests/test_sync.py) overujúci Outbox zápis, idempotenciu (duplicitné volania) a flush.
+
+### Overenie
+- Testy spustené príkazom:
+  ```bash
+  python -m pytest -v
+  ```
+- Výsledok v AI nástrojovom prostredí: `14 passed`.
+
+---
+
+## 2026-10-05 – Compose pre tri uzly a Swarm Overlay konfigurácia
+
+### Urobené
+- `docker/docker-compose.yml` teraz spúšťa tri API služby s `NODE_ID=node1|node2|node3`,
+  vlastnými SQLite databázovými cestami a tromi nezávislými pomenovanými volumes,
+- nastavené interné peer URL cez Compose DNS a publikované porty `8001`, `8002`,
+  `8003`,
+- pridaný `docker/docker-compose.swarm.yml` s externou Overlay sieťou a placement
+  constraints, ktoré držia každý uzol na hostiteľovi s jeho lokálnym volume,
+- aktualizovaný README a development setup s lokálnymi aj Swarm príkazmi a
+  upozornením, že PostgreSQL integrácia zostáva budúcou etapou.
+
+### Overenie
+- `docker compose -f docker/docker-compose.yml config --quiet` prešlo.
+- `docker stack config -c docker/docker-compose.yml -c docker/docker-compose.swarm.yml`
+  prešlo a zobrazilo tri služby, tri volumes a externú Overlay sieť.
+- Testy spustené príkazom `python -m pytest -q`: `14 passed`, 1 upstream
+  Starlette deprecation warning.
+- Kontajnery neboli spustené; reálne multi-host nasadenie nebolo vykonané ani
+  človekom potvrdené.
+
+### Obmedzenia
+- Aktuálna aplikácia používa SQLite, nie PostgreSQL.
+- Swarm volumes sú lokálne na hostiteľovi; konfigurácia pinne služby, ale
+  nezabezpečuje zálohovanie ani automatickú migráciu dát pri strate hostiteľa.
+
+### Upresnenie požiadavky hodnotenia
+- Lokálne tri kontajnery sú základná simulácia na vývoj a smoke testy.
+- Plné multi-host overenie vyžaduje tri VM alebo Docker hostiteľov a nasadenie
+  do jedného Docker Swarm clustra; overlay sieť musí byť overená medzi hostmi.
+- Aktualizovaná architektúra, README, setup návod a PROJECT_STATE, aby táto
+  požiadavka nebola zamieňaná s lokálnou Compose validáciou.

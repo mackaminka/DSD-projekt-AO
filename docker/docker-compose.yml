@@ -1,9 +1,62 @@
 services:
-  branchdesk:
+  node1:
+    image: ${BRANCHDESK_IMAGE:-branchdesk:latest}
     build:
       context: ..
       dockerfile: docker/Dockerfile
     ports:
-      - "8000:8000"
+      - "8001:8000"
     environment:
-      NODE_ID: ${NODE_ID:-node1}
+      NODE_ID: node1
+      NODE1_URL: http://node1:8000
+      NODE2_URL: http://node2:8000
+      NODE3_URL: http://node3:8000
+      SQLITE_DB_PATH: /data/stations.db
+    volumes:
+      - node1-data:/data
+    networks:
+      - branchdesk
+
+  node2:
+    image: ${BRANCHDESK_IMAGE:-branchdesk:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8002:8000"
+    environment:
+      NODE_ID: node2
+      NODE1_URL: http://node1:8000
+      NODE2_URL: http://node2:8000
+      NODE3_URL: http://node3:8000
+      SQLITE_DB_PATH: /data/stations.db
+    volumes:
+      - node2-data:/data
+    networks:
+      - branchdesk
+
+  node3:
+    image: ${BRANCHDESK_IMAGE:-branchdesk:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8003:8000"
+    environment:
+      NODE_ID: node3
+      NODE1_URL: http://node1:8000
+      NODE2_URL: http://node2:8000
+      NODE3_URL: http://node3:8000
+      SQLITE_DB_PATH: /data/stations.db
+    volumes:
+      - node3-data:/data
+    networks:
+      - branchdesk
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:
+
+networks:
+  branchdesk:

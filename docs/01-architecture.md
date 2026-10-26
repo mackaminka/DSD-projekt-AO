@@ -92,8 +92,22 @@ Použijeme model **eventual consistency**. Počas výpadku môžu mať uzly doč
 
 ## Deployment
 
-### Vývoj
-Tri uzly najskôr simulujeme na jednom počítači cez Docker Compose.
+### Základná simulácia
+Tri uzly možno spustiť na jednom počítači cez Docker Compose. Toto overuje
+samostatnú konfiguráciu uzlov, ich API a per-node úložiská, ale neoveruje
+komunikáciu medzi rôznymi Docker hostiteľmi.
 
-### Finálna verzia
-Neskôr ich rozdelíme na tri VM alebo Docker hosty. Kandidátom pre multi-host komunikáciu je Docker Swarm a overlay network.
+### Nasadenie pre plné hodnotenie
+Uzly NODE1, NODE2 a NODE3 musia bežať na troch virtuálnych strojoch alebo
+samostatných Docker hostiteľoch. Hosty sa pridajú do jedného Docker Swarm
+clustra; Swarm overlay network umožní kontajnerom komunikovať naprieč týmito
+hostiteľmi. `docker/docker-compose.swarm.yml` definuje overlay sieť a
+placement constraints, ktoré priraďujú každý uzol na jeho hostiteľa.
+
+Multi-host nasadenie a komunikácia cez overlay sieť sú samostatným krokom
+overenia a nesmú sa považovať za splnené iba úspešnou lokálnou Compose simuláciou.
+
+### Aktuálna databáza
+Aplikácia momentálne používa SQLite. Každý uzol má preto vlastný SQLite súbor
+v persistentnom volume; PostgreSQL z diagramu cieľovej architektúry zatiaľ nie
+je implementované.
