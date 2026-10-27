@@ -386,3 +386,39 @@ Lokálny `docker-compose.yml` ostáva development simulácia na jednom PC.
 ### Ďalší checkpoint
 Pripraviť tri Linux VM/Docker hosty, joinúť ich do Swarmu, pridať labels,
 vytvoriť overlay network a prvýkrát deploynúť `docker/docker-stack.yml`.
+
+
+---
+
+## 2026-10-27 – Test isolation fix
+
+### Symptóm
+Lokálny test suite skončil výsledkom `15 passed, 1 failed`.
+Zlyhal `test_outbox_records_operations_on_station_creation`, pretože po
+vytvorení stanice bol `pending_count=0`.
+
+### Príčina
+Testy používali default peer URL `127.0.0.1:8002` a `127.0.0.1:8003`.
+Keď na developer PC zároveň bežal reálny Docker Compose cluster, FastAPI
+background task `flush_outbox()` počas testu úspešne doručil testovacie
+operácie do živých NODE2/NODE3. Outbox riadky teda existovali, ale ich stav bol
+okamžite `delivered`, nie `pending`.
+
+### Oprava
+- `tests/conftest.py` teraz explicitne nastavuje izolované peer URL na
+  nepoužívané localhost porty 65531-65533,
+- test suite už nemôže omylom komunikovať so živým Compose clusterom,
+- outbox test overuje počet durable outbox riadkov
+  `pending + delivered`, pretože samotné zaznamenanie outbox operácie je iná
+  vlastnosť než stav jej doručenia.
+
+### Python prostredie
+Na Windows bol starý `.venv` vytvorený cez Python 3.15, kde inštalácia
+`uvicorn[standard]` narazila na build PyYAML bez dostupného wheelu/MSVC.
+Globálny Python 3.14 dependencies nainštaloval úspešne. Pre lokálny venv preto
+možno použiť explicitne `py -3.14 -m venv .venv`; Docker a CI naďalej
+používajú Python 3.12.
+
+### Ďalšie overenie
+Po `git pull` vytvoriť čistý Python 3.14 venv, nainštalovať requirements a
+spustiť `python -m pytest -q`. Očakávanie: `16 passed`.
