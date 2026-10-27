@@ -18,7 +18,10 @@ Pracovná aplikačná doména je **BranchDesk** – jednoduchý distribuovaný s
 - `GET /health`,
 - identita uzla cez environment variable `NODE_ID`,
 - automatické smoke testy,
-- spustenie troch API uzlov v Docker Compose, každý s vlastnou SQLite DB a volume.
+- spustenie troch API uzlov v Docker Compose,
+- samostatný PostgreSQL kontajner a persistentný volume pre každý uzol,
+- SQLAlchemy databázová vrstva,
+- durable outbox + idempotentná synchronizácia.
 
 ## Rýchle lokálne spustenie – Windows PowerShell
 
@@ -56,18 +59,25 @@ Uzly budú dostupné na:
 - NODE2: `http://127.0.0.1:8002`
 - NODE3: `http://127.0.0.1:8003`
 
-Každý uzol má vlastný SQLite súbor `stations.db` v samostatnom Docker volume.
-Objem dát zostane zachovaný po zastavení alebo opätovnom vytvorení kontajnerov.
-Zastavenie bez odstránenia volumes:
+Compose spúšťa spolu 6 služieb:
+
+```text
+node1 -> node1-db (PostgreSQL)
+node2 -> node2-db (PostgreSQL)
+node3 -> node3-db (PostgreSQL)
+```
+
+Každá DB má vlastný pomenovaný Docker volume. Zastavenie bez odstránenia
+volumes:
 
 ```powershell
 docker compose -f docker/docker-compose.yml down
 ```
 
-**Poznámka:** PostgreSQL je plánovaný cieľ, ale aplikácia sa zatiaľ pripája na
-SQLite. Compose preto persistuje aktuálnu SQLite databázu každého uzla; nepridáva
-nepoužívané PostgreSQL služby. `docker compose down -v` volumes aj ich dáta
-odstráni.
+Produkčný Docker runtime používa PostgreSQL cez SQLAlchemy + Psycopg 3.
+SQLite ostáva iba ako fallback pri priamom lokálnom spustení bez
+`DATABASE_URL` a ako izolovaný backend testov. `docker compose down -v`
+odstráni PostgreSQL volumes aj ich dáta.
 
 Táto konfigurácia je základná simulácia troch uzlov na jednom počítači.
 Overuje viacero inštancií aplikácie, ale nie multi-host sieťovanie; sama osebe
