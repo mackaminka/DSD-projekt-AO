@@ -22,3 +22,4 @@ def test_health_endpoint() -> None:
     assert payload["node_id"]
     assert payload["database"] == "ok"
     assert payload["database_backend"] == "sqlite"
+    assert payload["network_mode"] == "connected"
