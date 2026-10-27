@@ -422,3 +422,32 @@ používajú Python 3.12.
 ### Ďalšie overenie
 Po `git pull` vytvoriť čistý Python 3.14 venv, nainštalovať requirements a
 spustiť `python -m pytest -q`. Očakávanie: `16 passed`.
+
+
+---
+
+## 2026-10-27 – Lokálny checkpoint potvrdený a Hamachi plán
+
+### Adamom potvrdené
+- čistý Python 3.14 virtualenv,
+- úspešná inštalácia všetkých requirements,
+- `python -m pytest -q` -> `16 passed, 1 warning`,
+- Docker Compose build pre tri API + tri PostgreSQL služby úspešný,
+- `node1-db`, `node2-db`, `node3-db` = healthy,
+- Alembic na NODE1/NODE2/NODE3 = `20261027_0001 (head)`.
+
+### Neškodná chyba
+Príkazy s `<NODE1-NAME>` zlyhali v PowerShelli, pretože išlo iba o placeholder.
+Reálne node names získame až po `docker swarm init/join` cez
+`docker node ls`.
+
+### Multi-host sieť
+- dva notebooky sú už pripojené do rovnakej Hamachi siete,
+- pre predvídateľné Swarm sieťovanie budeme používať tri samostatné Linux VM,
+- Hamachi/VPN bude priamo v každej VM,
+- Docker Swarm `--advertise-addr` aj `--data-path-addr` budú Hamachi IP VM,
+- pridaný `docs/05-hamachi-swarm-lab.md`.
+
+### Najbližší checkpoint
+Pripraviť tri Linux VM/Docker Engines a overiť VM-to-VM konektivitu cez Hamachi
+pred inicializáciou Swarmu.
