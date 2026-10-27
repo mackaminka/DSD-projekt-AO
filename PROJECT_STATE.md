@@ -411,3 +411,32 @@ Každý človek alebo AI asistent, ktorý dokončí logický krok, má:
 - [ ] pri architektonickom rozhodnutí doplniť `docs/DECISIONS.md`.
 
 Takto má ďalší človek alebo AI pokračovať z repozitára bez potreby poznať predchádzajúci chat.
+
+
+---
+
+### Known issue fixed: PostgreSQL 18 volume path
+
+Pri prvom PostgreSQL Compose štarte na Adamovom PC padli DB služby, pretože
+`postgres:18-alpine` už nepoužíva historický volume mount
+`/var/lib/postgresql/data`.
+
+Opravené v `main`:
+- PostgreSQL 18 volume mount je teraz `/var/lib/postgresql`,
+- `PGDATA` si image spravuje na `/var/lib/postgresql/18/docker`.
+
+Keďže neúspešný prvý štart vytvoril iba nové prázdne/nepoužiteľné volumes,
+pred ďalším pokusom na Adamovom PC vykonať:
+
+```powershell
+git pull
+docker compose -f docker/docker-compose.yml down -v
+docker compose -f docker/docker-compose.yml up --build -d
+docker compose -f docker/docker-compose.yml ps
+```
+
+Očakávanie:
+- `node1-db`, `node2-db`, `node3-db` = `healthy`,
+- `node1`, `node2`, `node3` = `Up`.
+
+Až po tomto overení označiť PostgreSQL Compose runtime ako potvrdený človekom.
