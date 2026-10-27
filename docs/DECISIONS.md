@@ -71,3 +71,16 @@ bez trvalého záznamu, že sa má synchronizovať.
 
 **Dôsledok:** Ak transakcia zlyhá, neuloží sa ani doménová zmena, ani outbox.
 Po úspešnom commite je operácia bezpečne pripravená na retry.
+
+
+## D010 – Aktuálna demo doména sú nabíjacie stanice
+**Rozhodnutie:** Distribuované správanie demonštrujeme na entite nabíjacej
+stanice (`charging_stations`), nie na pôvodne navrhnutých helpdesk ticketoch.
+
+**Dôvod:** Reálny implementovaný CRUD, dashboard, sync payload aj testy už
+pracujú so stanicami. Dokumentácia musí opisovať skutočný systém, aby ďalší
+člen tímu alebo AI nezačal paralelne implementovať inú doménu.
+
+**Dôsledok:** Názov projektu BranchDesk zatiaľ nemeníme, ale všetka ďalšia
+business funkcionalita má nadväzovať na nabíjacie stanice, pokiaľ tím výslovne
+nerozhodne inak.
