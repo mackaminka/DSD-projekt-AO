@@ -107,3 +107,28 @@ tabuľky vytvorené starším `metadata.create_all()`.
 
 **Dôsledok:** Budúce zmeny tabuliek sa majú robiť novou Alembic revision,
 nie ručnými ALTER príkazmi ani iba zmenou SQLAlchemy metadata.
+
+
+## D013 – Oddelený Compose a Swarm stack
+**Rozhodnutie:** Lokálny development používa `docker/docker-compose.yml`.
+Reálne multi-host nasadenie používa samostatný `docker/docker-stack.yml`.
+
+**Dôvod:** Docker Compose a Docker Swarm majú odlišné deployment správanie.
+Swarm `docker stack deploy` nestavia `build:` image na worker hostoch a
+nepotrebuje Compose startup dependency logiku. Samostatný stack súbor je
+prehľadnejší než vrstvenie lokálneho Compose override súborom.
+
+**Dôsledok:** `docker/docker-compose.swarm.yml` bol odstránený. Multi-host
+zmeny sa robia v `docker/docker-stack.yml`.
+
+## D014 – Spoločný aplikačný image distribuujeme cez GHCR
+**Rozhodnutie:** Kanonický multi-host image je
+`ghcr.io/mackaminka/dsd-projekt-ao:latest`, publikovaný GitHub Actions
+workflowom.
+
+**Dôvod:** V Swarme musí rovnaký image vedieť stiahnuť každý worker. Registry
+odstraňuje potrebu manuálne buildovať rovnaký image na troch strojoch.
+
+**Dôsledok:** Push relevantných aplikačných súborov do `main` spúšťa image
+build/push. Pri private GHCR package treba registry autentizáciu a deploy
+s `--with-registry-auth`.
