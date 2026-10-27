@@ -91,6 +91,8 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [ ] conflict handling
 - [x] health/dashboard panel
 - [ ] tri VM / Docker hosty – požiadavka pre plné hodnotenie
+- [x] dva fyzické notebooky pripojené do rovnakej Hamachi siete
+- [x] Hamachi + Linux VM Swarm lab runbook
 - [x] dedikovaný `docker/docker-stack.yml` pre multi-host Swarm
 - [x] placement constraints + externá overlay network
 - [x] GitHub Actions workflow na publikovanie image do GHCR
@@ -265,14 +267,13 @@ python -m pytest -v
 Aktuálne je definovaných **16 testov** vrátane simulovanej izolácie a Alembic
 baseline migrácie.
 
-Posledný úplný automatický beh pred týmito dvoma novými testami bol
-`14 passed`. Po `git pull` treba lokálne spustiť:
+Adam lokálne potvrdil:
 
-```bash
-python -m pytest -q
+```text
+16 passed, 1 warning
 ```
 
-a potvrdiť výsledok `16 passed`.
+Warning je upstream `StarletteDeprecationWarning`; test suite je úspešný.
 
 ---
 
@@ -373,11 +374,13 @@ samostatné Docker hosty a prvýkrát nasadiť `docker/docker-stack.yml`.
 
 Odporúčaný postup:
 
-1. lokálne spraviť `git pull`, rebuild a `python -m pytest -q`,
-2. v GitHub Actions overiť workflow **Publish BranchDesk Docker image**,
+1. lokálny checkpoint je potvrdený: `16 passed`, Compose healthy, Alembic head,
+2. v GitHub Actions overiť workflow **Test and publish BranchDesk Docker image**,
 3. overiť, že existuje image
    `ghcr.io/mackaminka/dsd-projekt-ao:latest`,
-4. pripraviť tri Linux VM/Docker hosty s vzájomnou IP konektivitou,
+4. podľa `docs/05-hamachi-swarm-lab.md` pripraviť tri Linux VM/Docker hosty,
+5. Hamachi pripojiť priamo v každej VM a overiť VM-to-VM ping,
+6. až potom inicializovať Swarm cez Hamachi IP adresy,
 5. NODE1 inicializovať ako Swarm manager,
 6. NODE2 a NODE3 joinúť ako workers,
 7. otvoriť/overiť Swarm porty 2377/tcp, 7946/tcp+udp, 4789/udp,
@@ -494,5 +497,7 @@ na worker hostoch nestavia. Všetky hosty používajú rovnaký image z registry
 
 Aktuálny neoverený checkpoint:
 - GitHub Actions workflow ešte treba potvrdiť úspešným runom,
-- tri reálne Docker hosty/VM ešte nie sú vytvorené/joinuté,
+- dva Windows notebooky sú už v jednej Hamachi sieti,
+- ešte treba vytvoriť tri samostatné Linux VM/Docker Engines,
+- Hamachi treba dostať priamo do VM a overiť VM-to-VM konektivitu,
 - overlay komunikácia medzi rôznymi hostmi ešte nie je potvrdená.
