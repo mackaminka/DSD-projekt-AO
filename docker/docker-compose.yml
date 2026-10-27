@@ -11,9 +11,27 @@ services:
       NODE1_URL: http://node1:8000
       NODE2_URL: http://node2:8000
       NODE3_URL: http://node3:8000
-      SQLITE_DB_PATH: /data/stations.db
+      DATABASE_URL: postgresql+psycopg://branchdesk:${POSTGRES_PASSWORD:-branchdesk_dev}@node1-db:5432/branchdesk
+    depends_on:
+      node1-db:
+        condition: service_healthy
+    networks:
+      - branchdesk
+
+  node1-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
     volumes:
-      - node1-data:/data
+      - node1-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     networks:
       - branchdesk
 
@@ -29,9 +47,27 @@ services:
       NODE1_URL: http://node1:8000
       NODE2_URL: http://node2:8000
       NODE3_URL: http://node3:8000
-      SQLITE_DB_PATH: /data/stations.db
+      DATABASE_URL: postgresql+psycopg://branchdesk:${POSTGRES_PASSWORD:-branchdesk_dev}@node2-db:5432/branchdesk
+    depends_on:
+      node2-db:
+        condition: service_healthy
+    networks:
+      - branchdesk
+
+  node2-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
     volumes:
-      - node2-data:/data
+      - node2-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     networks:
       - branchdesk
 
@@ -47,16 +83,34 @@ services:
       NODE1_URL: http://node1:8000
       NODE2_URL: http://node2:8000
       NODE3_URL: http://node3:8000
-      SQLITE_DB_PATH: /data/stations.db
+      DATABASE_URL: postgresql+psycopg://branchdesk:${POSTGRES_PASSWORD:-branchdesk_dev}@node3-db:5432/branchdesk
+    depends_on:
+      node3-db:
+        condition: service_healthy
+    networks:
+      - branchdesk
+
+  node3-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
     volumes:
-      - node3-data:/data
+      - node3-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     networks:
       - branchdesk
 
 volumes:
-  node1-data:
-  node2-data:
-  node3-data:
+  node1-db-data:
+  node2-db-data:
+  node3-db-data:
 
 networks:
   branchdesk:
