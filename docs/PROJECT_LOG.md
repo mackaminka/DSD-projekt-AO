@@ -346,3 +346,43 @@ produkčné dáta, pred novým pokusom ich možno jednorazovo odstrániť cez
   reconnect -> convergence,
 - potvrdiť persistence po `docker compose down/up`,
 - potom navrhnúť conflict handling pre súbežné offline zmeny.
+
+
+---
+
+## 2026-10-27 – Multi-host deployment príprava
+
+### Urobené
+- pridaný samostatný `docker/docker-stack.yml` určený výhradne pre Docker Swarm,
+- stack obsahuje 6 služieb:
+  - `node1` + `node1-db`,
+  - `node2` + `node2-db`,
+  - `node3` + `node3-db`,
+- API aj DB každého logického uzla sú placement constraintom pripnuté na host
+  s labelom `branchdesk-node=node1|node2|node3`,
+- stack používa externú overlay sieť `branchdesk-overlay`,
+- aplikácia používa spoločný registry image
+  `ghcr.io/mackaminka/dsd-projekt-ao:latest`,
+- odstránený starý `docker/docker-compose.swarm.yml`, aby neexistovali dva
+  konkurenčné Swarm postupy,
+- pridaný detailný runbook `docs/04-multi-host-deployment.md`,
+- pridaný GitHub Actions workflow, ktorý:
+  1. nainštaluje dependencies,
+  2. spustí `python -m pytest -q`,
+  3. pri úspechu buildne Docker image,
+  4. pushne `:latest` a immutable `sha-<commit>` tag do GHCR.
+
+### Architektonický význam
+Lokálny `docker-compose.yml` ostáva development simulácia na jednom PC.
+`docker-stack.yml` je kanonická konfigurácia pre reálne tri Docker hosty.
+
+### Zatiaľ neoverené
+- úspešný GitHub Actions publish run,
+- dostupnosť/povolenia GHCR package,
+- tri reálne Docker hosty v jednom Swarme,
+- overlay komunikácia medzi rôznymi hostmi,
+- reálny multi-host stack deploy.
+
+### Ďalší checkpoint
+Pripraviť tri Linux VM/Docker hosty, joinúť ich do Swarmu, pridať labels,
+vytvoriť overlay network a prvýkrát deploynúť `docker/docker-stack.yml`.
