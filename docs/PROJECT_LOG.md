@@ -288,3 +288,61 @@ volumes:
 Keďže volumes vznikli iba počas neúspešného prvého štartu a neobsahujú
 produkčné dáta, pred novým pokusom ich možno jednorazovo odstrániť cez
 `docker compose ... down -v` a následne Compose znova vytvoriť.
+
+
+---
+
+## 2026-10-27 – Node themes, fault injection a Alembic
+
+### Potvrdené človekom
+- po PostgreSQL 18 volume-path oprave sa 6-service Compose konfigurácia úspešne
+  spustila na Adamovom PC,
+- PostgreSQL runtime je teda považovaný za potvrdený; persistence po down/up
+  ešte zostáva samostatný checkpoint.
+
+### UI vychytávky
+- dashboard používa jemné farebné témy podľa aktuálneho `NODE_ID`:
+  - NODE1 oranžová,
+  - NODE2 modrá,
+  - NODE3 zelená,
+- aktuálny uzol má farebne zladený badge a zvýraznenie,
+- stavový panel rozlišuje `Online`, `Izolovaný`, `Offline`.
+
+### Simulácia sieťového výpadku
+- pridaný `app/simulation.py` s procesovým fault-injection stavom,
+- pridané endpointy:
+  - `GET /simulation/status`,
+  - `POST /simulation/isolation`,
+- dashboard má tlačidlo **Izolovať uzol / Pripojiť uzol**,
+- pri izolácii:
+  - lokálne API a DB fungujú,
+  - outbound worker neodosiela,
+  - inbound `/sync/apply` vracia 503,
+  - lokálne CRUD zmeny vytvárajú pending outbox,
+- po reconnecte sa okamžite spustí flush.
+
+### Alembic
+- pridaný Alembic 1.20.x,
+- pridaný `alembic.ini` a `migrations/`,
+- initial revision: `20261027_0001`,
+- baseline revision je kompatibilná aj s existujúcou DB, kde tabuľky vznikli
+  starším `metadata.create_all()`,
+- Dockerfile pred štartom Uvicornu vykonáva `alembic upgrade head`,
+- pridaný automatický test baseline migrácie.
+
+### Testy
+- existujúci suite bol rozšírený o:
+  - simulated isolation/reconnect test,
+  - dashboard theme/control assertions,
+  - Alembic migration test.
+- spolu je teraz definovaných 16 testov.
+- úplný beh 16 testov ešte nebol po tomto commite spustený v nástrojovom
+  prostredí; treba ho potvrdiť lokálne cez `python -m pytest -q`.
+
+### Ďalší krok
+- rebuild Compose,
+- potvrdiť Alembic revision na všetkých troch uzloch,
+- manuálne demonštrovať NODE3 isolation -> local change -> pending outbox ->
+  reconnect -> convergence,
+- potvrdiť persistence po `docker compose down/up`,
+- potom navrhnúť conflict handling pre súbežné offline zmeny.
