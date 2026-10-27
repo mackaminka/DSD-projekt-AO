@@ -141,45 +141,23 @@ Očakávaná revision:
 20261027_0001 (head)
 ```
 
-## Docker Swarm – Overlay network
+## Multi-host deployment
 
-`docker/docker-compose.swarm.yml` dopĺňa lokálny Compose o overlay sieť a
-umiestnenie služieb na označené Swarm uzly. Spusti nasledujúce príkazy na
-Swarm manageri; medzičasom pridaj ďalších hostiteľov pomocou príkazu
-`docker swarm join` vygenerovaného managerom:
+Lokálny development setup končí pri Docker Compose na jednom PC.
 
-Pre základnú simuláciu stačí jeden počítač s Docker Compose. Pre plné
-multi-host overenie musia byť NODE1, NODE2 a NODE3 na troch samostatných VM
-alebo Docker hostiteľoch. Overlay sieť prepája ich kontajnery cez Swarm;
-spustenie troch kontajnerov na jednom hostiteľovi túto vlastnosť netestuje.
+Pre reálny setup na troch VM/notebookoch nepoužívaj kombináciu lokálneho
+Compose + override. Kanonický multi-host súbor je:
 
-```powershell
-docker swarm init
-docker node ls
-docker node update --label-add branchdesk-node=node1 <NODE1-NAME>
-docker node update --label-add branchdesk-node=node2 <NODE2-NAME>
-docker node update --label-add branchdesk-node=node3 <NODE3-NAME>
-docker network create --driver overlay --attachable branchdesk-overlay
+```text
+docker/docker-stack.yml
 ```
 
-`<NODE*-NAME>` nahraď menom príslušného uzla z `docker node ls`. Ak manager
-tiež hostuje NODE1, priraď mu štítok `node1`; každému zvyšného Swarm hostiteľa
-priraď iný požadovaný štítok. Potom nastav image v dostupnom registry a
-nasadíš stack:
+Podrobný postup vrátane Swarm init, join tokenov, node labels, overlay siete,
+GHCR image a smoke testov je v:
 
-```powershell
-$env:BRANCHDESK_IMAGE="ghcr.io/OWNER/branchdesk:latest"
-docker build -f docker/Dockerfile -t $env:BRANCHDESK_IMAGE .
-docker push $env:BRANCHDESK_IMAGE
-docker stack deploy -c docker/docker-compose.yml -c docker/docker-compose.swarm.yml branchdesk
-docker stack services branchdesk
+```text
+docs/04-multi-host-deployment.md
 ```
-
-Pred prvým `docker stack deploy` nahraď `OWNER` účtom/organizáciou v registry.
-Swarm ignoruje Compose `build`, preto musí byť image v registry dostupný pre
-všetky Swarm hosty. Per-node PostgreSQL volumes používajú lokálny Docker storage. Placement
-constraints držia `nodeX` aj `nodeX-db` na rovnakom označenom hostiteľovi;
-pri strate hostiteľa sa jeho databázové dáta automaticky nepremigrujú.
 
 ## Testy
 
