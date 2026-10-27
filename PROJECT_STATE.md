@@ -449,18 +449,6 @@ Opravené v `main`:
 - PostgreSQL 18 volume mount je teraz `/var/lib/postgresql`,
 - `PGDATA` si image spravuje na `/var/lib/postgresql/18/docker`.
 
-Keďže neúspešný prvý štart vytvoril iba nové prázdne/nepoužiteľné volumes,
-pred ďalším pokusom na Adamovom PC vykonať:
-
-```powershell
-git pull
-docker compose -f docker/docker-compose.yml down -v
-docker compose -f docker/docker-compose.yml up --build -d
-docker compose -f docker/docker-compose.yml ps
-```
-
-Očakávanie:
-- `node1-db`, `node2-db`, `node3-db` = `healthy`,
-- `node1`, `node2`, `node3` = `Up`.
-
-Až po tomto overení označiť PostgreSQL Compose runtime ako potvrdený človekom.
+Po oprave Adam potvrdil, že 6-service PostgreSQL Compose runtime funguje.
+Tento incident je uzavretý; poznámka ostáva ako vysvetlenie rozdielu PostgreSQL
+18 oproti starším image verziám.
