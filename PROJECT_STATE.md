@@ -19,7 +19,7 @@ Aktualizované: **2026-10-27**
 
 ## Aktuálny cieľ projektu
 
-BranchDesk je pracovná doména pre semestrálny projekt z Distribuovaného spracovania dát.
+`BranchDesk` je pracovný názov aplikácie. Implementovaná demo doména je správa nabíjacích staníc pre semestrálny projekt z Distribuovaného spracovania dát.
 
 Cieľom je vytvoriť tri autonómne uzly distribuovaného systému. Každý uzol bude mať:
 - rovnakú aplikáciu,
