@@ -29,7 +29,10 @@ docker compose up
 ```
 
 ## Persistent volume
-Úložisko, ktorého životný cyklus nie je viazaný na konkrétny kontajner. V súčasnom Compose má každý uzol vlastný volume pre svoj SQLite súbor; samostatná PostgreSQL databáza je plánovaná neskôr.
+Úložisko, ktorého životný cyklus nie je viazaný na konkrétny kontajner.
+Aktuálne má každý PostgreSQL kontajner vlastný pomenovaný volume
+(`node1-db-data`, `node2-db-data`, `node3-db-data`). API kontajner teda
+môžeme vytvoriť znova bez straty databázových dát.
 
 ## REST API
 Rozhranie pre komunikáciu cez HTTP.
@@ -115,8 +118,23 @@ Situácia, keď Git nevie automaticky spojiť dve zmeny toho istého miesta. Kon
 ## PostgreSQL
 Relačný databázový systém. Každý node bude mať vlastnú PostgreSQL databázu.
 
-## ORM
-Object-Relational Mapping. Umožňuje mapovať databázové tabuľky na objekty v Pythone. Plánujeme SQLAlchemy.
+## SQLAlchemy
+SQLAlchemy je databázová toolkit/ORM vrstva pre Python. V aktuálnej verzii ju
+používame hlavne cez SQLAlchemy Core: poskytuje `Engine`, connection management,
+transakcie, metadata tabuliek a bezpečné parametrizované SQL.
+
+Výhoda pre projekt: rovnaká aplikačná vrstva vie pracovať s PostgreSQL v Dockeri
+aj SQLite v testoch.
+
+## Engine
+SQLAlchemy `Engine` reprezentuje nakonfigurovaný prístup k databáze a spravuje
+connection pool. Nevytvára jednu trvalo otvorenú connection; aplikácia si z neho
+otvára connections podľa potreby.
+
+## Psycopg
+Psycopg 3 je PostgreSQL driver medzi SQLAlchemy/Pythonom a PostgreSQL serverom.
+V projekte používame balík `psycopg[binary]`, aby Docker image nepotreboval
+lokálne kompilovať PostgreSQL client knižnice.
 
 ## Alembic
 Nástroj na databázové migrácie pre SQLAlchemy. Migrácia opisuje zmenu schémy DB.
@@ -309,3 +327,87 @@ Výhoda:
 
 Prijímajúci uzol si pri endpointu `POST /sync/apply` eviduje každé spracované `operation_id` v tabuľke `applied_operations`.
 Ak v dôsledku sieťového retry príde tá istá operácia viackrát, cieľový uzol ju nevykoná znova, iba vráti `already_applied`. Tým sa predchádza nechceným duplikátom alebo nekonzistenciám.
+
+
+---
+
+# Pojmy pridané pri PostgreSQL etape
+
+## DB kontajner vs. API kontajner
+
+Každý logický uzol projektu sa skladá z dvoch kontajnerov:
+
+```text
+NODE1:
+  node1     = FastAPI aplikácia
+  node1-db  = PostgreSQL databáza
+```
+
+To isté platí pre NODE2 a NODE3. API komunikuje so svojou DB cez internú Docker
+sieť; databázový port nemusíme publikovať na hostiteľský počítač.
+
+## DATABASE_URL
+
+Connection string, ktorý hovorí SQLAlchemy, akú databázu a driver použiť.
+
+Príklad:
+
+```text
+postgresql+psycopg://branchdesk:heslo@node1-db:5432/branchdesk
+```
+
+Časti:
+- `postgresql` – databázový backend,
+- `psycopg` – Python driver,
+- `branchdesk:heslo` – používateľ a heslo,
+- `node1-db` – DNS názov DB služby v Docker sieti,
+- `5432` – PostgreSQL port,
+- `branchdesk` – názov databázy.
+
+## Docker healthcheck
+
+DB kontajner môže byť spustený, ale PostgreSQL server ešte nemusí byť pripravený
+prijímať connections. Preto DB služby používajú `pg_isready`.
+
+Lokálny Docker Compose používa:
+
+```yaml
+depends_on:
+  node1-db:
+    condition: service_healthy
+```
+
+API sa teda spustí až po úspešnom DB healthchecku. Aplikácia má navyše vlastný
+startup retry, pretože pri Docker Swarm nasadení sa na Compose startup order
+nespoliehame.
+
+## Atomický outbox
+
+Predtým sa business zmena a outbox zapisovali dvomi samostatnými commitmi.
+To vytváralo riziko:
+
+```text
+1. station UPDATE commit OK
+2. aplikácia spadne
+3. outbox INSERT sa nestane
+=> ostatné uzly sa o zmene nikdy nedozvedia
+```
+
+Aktuálne sa obe operácie robia v jednej transakcii:
+
+```text
+BEGIN
+  UPDATE/INSERT/DELETE charging_stations
+  INSERT sync_outbox pre peerov
+COMMIT
+```
+
+Buď sa uloží všetko, alebo nič.
+
+## Prečo testy stále používajú SQLite
+
+Automatické unit/integration testy nemusia štartovať externý PostgreSQL server.
+`tests/conftest.py` nastaví dočasné SQLite `DATABASE_URL`, pričom používa tú
+istú SQLAlchemy databázovú vrstvu a rovnaké endpointy.
+
+Reálny PostgreSQL runtime sa overuje samostatným Docker Compose smoke testom.
