@@ -1,83 +1,157 @@
 import os
 from pathlib import Path
-import sqlite3
+import time
+
+from sqlalchemy import (
+    Column,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+    create_engine,
+    func,
+    select,
+    text,
+)
+from sqlalchemy.engine import Connection, Engine, make_url
+from sqlalchemy.exc import OperationalError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+metadata = MetaData()
 
-def get_db_path() -> Path:
-    """Return configured database path from environment or default to stations.db."""
-    return Path(os.getenv("SQLITE_DB_PATH", PROJECT_ROOT / "stations.db"))
+charging_stations = Table(
+    "charging_stations",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("station_code", String(255), unique=True, nullable=False),
+    Column("connector_type", String(255), nullable=False),
+    Column("status", String(50), nullable=False),
+    Column("max_power_kw", Integer, nullable=False),
+)
+
+sync_outbox = Table(
+    "sync_outbox",
+    metadata,
+    Column("operation_id", String(36), primary_key=True),
+    Column("origin_node", String(50), nullable=False),
+    Column("target_node", String(50), nullable=False),
+    Column("entity_type", String(50), nullable=False),
+    Column("entity_code", String(255), nullable=False),
+    Column("operation_type", String(20), nullable=False),
+    Column("payload", Text, nullable=False),
+    Column("status", String(20), nullable=False),
+    Column("created_at", String(64), nullable=False),
+    Column("attempt_count", Integer, nullable=False, default=0),
+    Column("last_error", Text),
+)
+
+applied_operations = Table(
+    "applied_operations",
+    metadata,
+    Column("operation_id", String(36), primary_key=True),
+    Column("origin_node", String(50), nullable=False),
+    Column("operation_type", String(20), nullable=False),
+    Column("applied_at", String(64), nullable=False),
+)
+
+_engine: Engine | None = None
+_engine_url: str | None = None
 
 
-def get_db_connection() -> sqlite3.Connection:
-    """Return a new SQLite database connection configured with sqlite3.Row."""
-    conn = sqlite3.connect(get_db_path())
-    conn.row_factory = sqlite3.Row
-    return conn
+def get_database_url() -> str:
+    """Return DATABASE_URL or fall back to a local SQLite database for direct dev/tests."""
+    explicit_url = os.getenv("DATABASE_URL")
+    if explicit_url:
+        return explicit_url
+
+    sqlite_path = Path(
+        os.getenv("SQLITE_DB_PATH", PROJECT_ROOT / "stations.db")
+    ).resolve()
+    sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+    return f"sqlite:///{sqlite_path.as_posix()}"
 
 
-def init_db() -> None:
-    """Initialize SQLite tables for charging stations, outbox, and applied operations."""
-    with get_db_connection() as conn:
-        cursor = conn.cursor()
+def get_database_backend() -> str:
+    """Return active SQLAlchemy backend name, e.g. sqlite or postgresql."""
+    return make_url(get_database_url()).get_backend_name()
 
-        # 1. Charging stations table
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS charging_stations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                station_code TEXT UNIQUE NOT NULL,
-                connector_type TEXT NOT NULL,
-                status TEXT NOT NULL,
-                max_power_kw INTEGER NOT NULL
-            )
-            """
-        )
 
-        # 2. Outbox table for durable sync operations
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sync_outbox (
-                operation_id TEXT PRIMARY KEY,
-                origin_node TEXT NOT NULL,
-                target_node TEXT NOT NULL,
-                entity_type TEXT NOT NULL,
-                entity_code TEXT NOT NULL,
-                operation_type TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                status TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                attempt_count INTEGER DEFAULT 0,
-                last_error TEXT
-            )
-            """
-        )
+def get_engine() -> Engine:
+    """Return cached SQLAlchemy engine for the current DATABASE_URL."""
+    global _engine, _engine_url
 
-        # 3. Idempotency table tracking applied operations
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS applied_operations (
-                operation_id TEXT PRIMARY KEY,
-                origin_node TEXT NOT NULL,
-                operation_type TEXT NOT NULL,
-                applied_at TEXT NOT NULL
-            )
-            """
-        )
+    url = get_database_url()
+    if _engine is None or _engine_url != url:
+        if _engine is not None:
+            _engine.dispose()
 
-        # Seed initial stations if charging_stations is empty
-        cursor.execute("SELECT COUNT(*) FROM charging_stations")
-        count = cursor.fetchone()[0]
-        if count == 0:
-            cursor.executemany(
-                """
-                INSERT INTO charging_stations (station_code, connector_type, status, max_power_kw)
-                VALUES (?, ?, ?, ?)
-                """,
-                [
-                    ("OC Central Ultra", "CCS / Ultra-Fast", "free", 150),
-                    ("Landererova Normal", "Type 2 / AC", "charging", 22),
-                ],
-            )
-        conn.commit()
+        kwargs = {"pool_pre_ping": True}
+        if url.startswith("sqlite:"):
+            kwargs["connect_args"] = {"check_same_thread": False}
+
+        _engine = create_engine(url, **kwargs)
+        _engine_url = url
+
+    return _engine
+
+
+def get_db_connection() -> Connection:
+    """Open a SQLAlchemy connection to the active node database."""
+    return get_engine().connect()
+
+
+def check_database() -> bool:
+    """Return True when the configured database accepts a simple query."""
+    try:
+        with get_db_connection() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
+
+
+def init_db(max_attempts: int = 1, retry_delay_seconds: float = 1.0) -> None:
+    """Create tables and seed initial data.
+
+    Startup may retry because Swarm does not guarantee database startup ordering.
+    """
+    last_error: Exception | None = None
+
+    for attempt in range(max_attempts):
+        try:
+            engine = get_engine()
+            metadata.create_all(engine)
+
+            with engine.begin() as conn:
+                count = conn.execute(
+                    select(func.count()).select_from(charging_stations)
+                ).scalar_one()
+
+                if count == 0:
+                    conn.execute(
+                        charging_stations.insert(),
+                        [
+                            {
+                                "station_code": "OC Central Ultra",
+                                "connector_type": "CCS / Ultra-Fast",
+                                "status": "free",
+                                "max_power_kw": 150,
+                            },
+                            {
+                                "station_code": "Landererova Normal",
+                                "connector_type": "Type 2 / AC",
+                                "status": "charging",
+                                "max_power_kw": 22,
+                            },
+                        ],
+                    )
+            return
+        except OperationalError as exc:
+            last_error = exc
+            if attempt + 1 < max_attempts:
+                time.sleep(retry_delay_seconds)
+
+    if last_error is not None:
+        raise last_error
