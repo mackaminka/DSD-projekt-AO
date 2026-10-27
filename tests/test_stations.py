@@ -96,6 +96,9 @@ def test_dashboard_endpoint() -> None:
     assert "text/html" in response.headers.get("content-type", "")
     assert "BranchDesk • Nabíjacie Stanice" in response.text
     assert "Stavový panel" in response.text
+    assert "Izolovať uzol" in response.text
+    assert "theme-node1" in response.text
+    assert "/simulation/isolation" in response.text
 
 
 def test_nodes_status_endpoint() -> None:
