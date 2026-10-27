@@ -13,7 +13,7 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.2.0 – tri uzly + PostgreSQL databázový kontajner pre každý uzol**
+**0.3.0 – PostgreSQL + Alembic + simulácia sieťovej izolácie**
 
 Aktualizované: **2026-10-27**
 
@@ -71,8 +71,8 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] CRUD endpointy nabíjacích staníc
 - [x] DB health informácia v `GET /health`
 - [x] automatické testy na izolovanom SQLite backende
-- [ ] Alembic migrácie
-- [ ] PostgreSQL Compose runtime potvrdený Adamom
+- [x] Alembic migrácie
+- [x] PostgreSQL Compose runtime potvrdený Adamom
 - [ ] persistence PostgreSQL dát potvrdená po `docker compose down/up`
 
 ### Neskoršie etapy
@@ -86,6 +86,7 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] background sync worker
 - [x] retry pending operácií
 - [x] idempotentné prijatie operácií
+- [x] UI/API mechanizmus simulovanej sieťovej izolácie uzla
 - [ ] offline node + reconnect manuálne overené na reálnom Compose
 - [ ] conflict handling
 - [x] health/dashboard panel
@@ -173,6 +174,27 @@ V Docker Compose je databázou PostgreSQL; pri priamom vývoji bez
 - `POST /sync/flush` – manuálne alebo automatické odoslanie čakajúcich zmien z `sync_outbox` do online peer uzlov.
 - `GET /sync/status` – štatistiky čakajúcich (`pending`), úspešne doručených (`delivered`) a prijatých (`applied`) operácií.
 
+
+### Simulácia výpadku / network partition
+
+Dashboard každého uzla má tlačidlo **Izolovať uzol / Pripojiť uzol**.
+
+Simulovaná izolácia:
+- nechá API a lokálny PostgreSQL bežať,
+- dovolí lokálny CRUD,
+- zastaví outbound sync worker,
+- odmietne inbound `POST /sync/apply`,
+- nechá nové operácie v durable outboxe ako `pending`,
+- po reconnecte okamžite skúsi pending operácie odoslať.
+
+Endpointy:
+- `GET /simulation/status`
+- `POST /simulation/isolation` s JSON `{"enabled": true|false}`
+
+Toto je odporúčaný demo scenár pre požiadavku „uzol je odpojený, ale lokálna
+práca pokračuje“. Tvrdý stop API alebo PostgreSQL testuje iný typ poruchy.
+
+
 ---
 
 ## Ako projekt spustiť – Windows PowerShell
@@ -237,13 +259,17 @@ python -m uvicorn app.main:app --reload
 python -m pytest -v
 ```
 
-Aktuálne očakávanie:
+Aktuálne je definovaných **16 testov** vrátane simulovanej izolácie a Alembic
+baseline migrácie.
 
-```text
-14 passed
+Posledný úplný automatický beh pred týmito dvoma novými testami bol
+`14 passed`. Po `git pull` treba lokálne spustiť:
+
+```bash
+python -m pytest -q
 ```
 
-Dňa 2026-10-05 boli testy (health check, CRUD testy staníc, dashboard HTML, cluster nodes status, durable outbox logging, idempotent sync apply a sync flush) úspešne spustené v pomocnom vývojovom prostredí.
+a potvrdiť výsledok `16 passed`.
 
 ---
 
@@ -337,25 +363,23 @@ Spustenie na počítačoch členov tímu zatiaľ nie je potvrdené.
 
 ## Predpokladaný ďalší postup práce
 
-Najbližší krok je **overiť novú PostgreSQL verziu na reálnom Docker Desktop**
-a potom zaviesť **Alembic migrácie**.
+PostgreSQL runtime je potvrdený Adamom a Alembic baseline je implementovaný.
 
-Postup:
+Najbližšie overenie:
 
 1. `git pull`,
-2. `docker compose -f docker/docker-compose.yml down`,
-3. `docker compose -f docker/docker-compose.yml up --build -d`,
-4. overiť, že beží 6 služieb a tri DB služby sú `healthy`,
-5. overiť `/health` na portoch 8001/8002/8003 a hodnotu
-   `database_backend=postgresql`,
-6. vytvoriť stanicu na NODE1 a overiť replikáciu na NODE2/NODE3,
-7. urobiť `docker compose down` a `up -d` a potvrdiť persistence,
-8. následne pridať Alembic a prvú verzovanú DB migráciu namiesto spoliehania sa
-   iba na `metadata.create_all()`,
-9. potom manuálne otestovať offline NODE3 -> pending outbox -> reconnect.
+2. rebuild cez `docker compose -f docker/docker-compose.yml up --build -d`,
+3. `python -m pytest -q` -> očakávané `16 passed`,
+4. na každom uzle overiť `alembic current` a revision `20261027_0001`,
+5. na NODE3 kliknúť **Izolovať uzol**,
+6. počas izolácie vytvoriť lokálnu stanicu na NODE3,
+7. overiť, že NODE1/NODE2 ju ešte nemajú a NODE3 má pending outbox,
+8. kliknúť **Pripojiť uzol** a overiť automatické doručenie,
+9. následne overiť persistence cez `docker compose down` / `up -d`,
+10. potom riešiť konflikt dvoch offline zmien toho istého `station_code`.
 
-Automatický suite po SQLAlchemy refaktore zostáva na izolovanom SQLite backende,
-aby testy nepotrebovali externý PostgreSQL proces.
+Automatické testy ostávajú na izolovanom SQLite backende; reálny PostgreSQL,
+Docker networking a reconnect scenár sa overujú samostatným Compose smoke testom.
 
 ---
 
