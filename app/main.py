@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.health import router as health_router
 from app.db import get_db_connection, init_db
+from app.models.simulation import IsolationRequest, IsolationStatus
 from app.models.station import StationCreate, StationResponse, StationStatusUpdate
 from app.models.sync import SyncApplyResponse, SyncOperationPayload, SyncStatusResponse
 from app.services.sync import (
@@ -24,6 +25,7 @@ from app.services.sync import (
     get_sync_status,
     record_outbox_operation,
 )
+from app.simulation import is_network_isolated, set_network_isolated
 
 DASHBOARD_HTML_PATH = PROJECT_ROOT / "app" / "templates" / "dashboard.html"
 
@@ -50,7 +52,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BranchDesk",
-    version="0.2.0",
+    version="0.3.0",
     description="Distributed system for the DSD semester project.",
     lifespan=lifespan,
 )
@@ -90,6 +92,7 @@ def dashboard() -> HTMLResponse:
 async def get_nodes_status() -> dict:
     """Return runtime and database status for all three nodes."""
     current_node = os.getenv("NODE_ID", "node1")
+    local_isolated = is_network_isolated()
     default_nodes = [
         {
             "id": "node1",
@@ -131,14 +134,19 @@ async def get_nodes_status() -> dict:
                         "id": node["id"],
                         "name": node["name"],
                         "url": node["url"],
-                        "status": "online",
+                        "status": "isolated" if local_isolated else "online",
                         "db_status": "online" if db_ok else "error",
                         "station_count": station_count,
                         "is_self": True,
+                        "network_isolated": local_isolated,
                         "message": (
-                            f"Aktívny uzol (DB pripojená, {station_count} staníc)"
-                            if db_ok
-                            else "Chyba databázy"
+                            f"Sieťovo izolovaný, lokálna DB funguje ({station_count} staníc)"
+                            if local_isolated and db_ok
+                            else (
+                                f"Aktívny uzol (DB pripojená, {station_count} staníc)"
+                                if db_ok
+                                else "Chyba databázy"
+                            )
                         ),
                     }
                 )
@@ -148,12 +156,13 @@ async def get_nodes_status() -> dict:
                 response = await client.get(f"{node['url']}/health")
                 if response.status_code == 200:
                     data = response.json()
+                    peer_isolated = data.get("network_mode") == "isolated"
                     results.append(
                         {
                             "id": node["id"],
                             "name": node["name"],
                             "url": node["url"],
-                            "status": "online",
+                            "status": "isolated" if peer_isolated else "online",
                             "db_status": (
                                 "online"
                                 if data.get("database") == "ok"
@@ -161,7 +170,12 @@ async def get_nodes_status() -> dict:
                             ),
                             "station_count": None,
                             "is_self": False,
-                            "message": f"Dostupný ({data.get('node_id', 'ok')})",
+                            "network_isolated": peer_isolated,
+                            "message": (
+                                "Sieťovo izolovaný (simulácia)"
+                                if peer_isolated
+                                else f"Dostupný ({data.get('node_id', 'ok')})"
+                            ),
                         }
                     )
                 else:
@@ -427,6 +441,11 @@ def delete_station(
 )
 def sync_apply(op: SyncOperationPayload) -> dict:
     """Idempotently apply a replication operation from another node."""
+    if is_network_isolated():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Node is in simulated network isolation mode.",
+        )
     init_db()
     return apply_incoming_sync(op)
 
@@ -445,6 +464,41 @@ async def sync_flush() -> dict:
 def sync_status() -> dict:
     """Return outbox and idempotency statistics."""
     return get_sync_status(os.getenv("NODE_ID", "node1"))
+
+
+@app.get(
+    "/simulation/status",
+    response_model=IsolationStatus,
+    tags=["simulation"],
+)
+def simulation_status() -> dict:
+    """Return current fault-injection state for this node."""
+    isolated = is_network_isolated()
+    return {
+        "node_id": os.getenv("NODE_ID", "local-dev"),
+        "network_isolated": isolated,
+        "mode": "isolated" if isolated else "connected",
+    }
+
+
+@app.post(
+    "/simulation/isolation",
+    response_model=IsolationStatus,
+    tags=["simulation"],
+)
+async def simulation_isolation(request: IsolationRequest) -> dict:
+    """Toggle demo network isolation while keeping local API and DB available."""
+    isolated = set_network_isolated(request.enabled)
+
+    # After reconnect, immediately try to deliver accumulated outbox operations.
+    if not isolated:
+        await flush_outbox()
+
+    return {
+        "node_id": os.getenv("NODE_ID", "local-dev"),
+        "network_isolated": isolated,
+        "mode": "isolated" if isolated else "connected",
+    }
 
 
 if __name__ == "__main__":
