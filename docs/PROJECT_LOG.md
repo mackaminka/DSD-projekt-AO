@@ -257,3 +257,34 @@ Pôvodný one-liner na výpis `app.routes` zlyhal na `AttributeError: '_Included
 1. Adam vykoná PostgreSQL Compose smoke test podľa `PROJECT_STATE.md`.
 2. Po úspešnom runtime overení pridať Alembic a prvú verzovanú migráciu.
 3. Potom manuálne overiť offline/reconnect scenár.
+
+
+---
+
+## 2026-10-27 – PostgreSQL 18 volume mount fix
+
+### Problém
+Pri prvom reálnom štarte novej 6-service Compose konfigurácie sa
+`node1-db` a `node2-db` ukončili s exit code 1 a závislé API služby sa
+nespustili.
+
+### Príčina
+Oficiálny image `postgres:18-alpine` používa od PostgreSQL 18 nový dátový
+layout:
+- `PGDATA=/var/lib/postgresql/18/docker`,
+- persistentný volume má byť mountnutý na `/var/lib/postgresql`.
+
+Compose ešte používal historickú cestu `/var/lib/postgresql/data`.
+
+### Oprava
+Všetky tri PostgreSQL služby boli upravené na:
+
+```yaml
+volumes:
+  - nodeX-db-data:/var/lib/postgresql
+```
+
+### Ďalšie overenie
+Keďže volumes vznikli iba počas neúspešného prvého štartu a neobsahujú
+produkčné dáta, pred novým pokusom ich možno jednorazovo odstrániť cez
+`docker compose ... down -v` a následne Compose znova vytvoriť.
