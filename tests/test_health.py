@@ -20,3 +20,5 @@ def test_health_endpoint() -> None:
     assert payload["status"] == "ok"
     assert payload["service"] == "branchdesk"
     assert payload["node_id"]
+    assert payload["database"] == "ok"
+    assert payload["database_backend"] == "sqlite"
