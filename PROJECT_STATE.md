@@ -13,7 +13,7 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.3.0 – PostgreSQL + Alembic + simulácia sieťovej izolácie**
+**0.4.0 – pripravené multi-host Swarm nasadenie + GHCR image workflow**
 
 Aktualizované: **2026-10-27**
 
@@ -91,10 +91,13 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [ ] conflict handling
 - [x] health/dashboard panel
 - [ ] tri VM / Docker hosty – požiadavka pre plné hodnotenie
-- [x] Docker Swarm stack override s Overlay network a placement constraints
+- [x] dedikovaný `docker/docker-stack.yml` pre multi-host Swarm
+- [x] placement constraints + externá overlay network
+- [x] GitHub Actions workflow na publikovanie image do GHCR
 - [ ] nasadenie a overenie Docker Swarm + overlay network na troch hostiteľoch
 - [ ] centralizované logovanie
-- [ ] CI/CD
+- [x] CI: automatický Docker build/push workflow do GHCR
+- [ ] CD: automatický deploy na Swarm
 
 Docker Compose teraz obsahuje 6 služieb: NODE1/NODE2/NODE3 a ku každému
 samostatný PostgreSQL kontajner. Produkčný Docker runtime používa PostgreSQL.
@@ -363,23 +366,35 @@ Spustenie na počítačoch členov tímu zatiaľ nie je potvrdené.
 
 ## Predpokladaný ďalší postup práce
 
-PostgreSQL runtime je potvrdený Adamom a Alembic baseline je implementovaný.
+**Priorita sa teraz presúva na reálny multi-host deployment.**
 
-Najbližšie overenie:
+Aplikačný kód už nie je hlavná prekážka. Najbližší checkpoint je vytvoriť tri
+samostatné Docker hosty a prvýkrát nasadiť `docker/docker-stack.yml`.
 
-1. `git pull`,
-2. rebuild cez `docker compose -f docker/docker-compose.yml up --build -d`,
-3. `python -m pytest -q` -> očakávané `16 passed`,
-4. na každom uzle overiť `alembic current` a revision `20261027_0001`,
-5. na NODE3 kliknúť **Izolovať uzol**,
-6. počas izolácie vytvoriť lokálnu stanicu na NODE3,
-7. overiť, že NODE1/NODE2 ju ešte nemajú a NODE3 má pending outbox,
-8. kliknúť **Pripojiť uzol** a overiť automatické doručenie,
-9. následne overiť persistence cez `docker compose down` / `up -d`,
-10. potom riešiť konflikt dvoch offline zmien toho istého `station_code`.
+Odporúčaný postup:
 
-Automatické testy ostávajú na izolovanom SQLite backende; reálny PostgreSQL,
-Docker networking a reconnect scenár sa overujú samostatným Compose smoke testom.
+1. lokálne spraviť `git pull`, rebuild a `python -m pytest -q`,
+2. v GitHub Actions overiť workflow **Publish BranchDesk Docker image**,
+3. overiť, že existuje image
+   `ghcr.io/mackaminka/dsd-projekt-ao:latest`,
+4. pripraviť tri Linux VM/Docker hosty s vzájomnou IP konektivitou,
+5. NODE1 inicializovať ako Swarm manager,
+6. NODE2 a NODE3 joinúť ako workers,
+7. otvoriť/overiť Swarm porty 2377/tcp, 7946/tcp+udp, 4789/udp,
+8. pridať `branchdesk-node=node1|node2|node3` labels,
+9. vytvoriť `branchdesk-overlay`,
+10. deploynúť `docker/docker-stack.yml`,
+11. overiť 6 services = `1/1`,
+12. overiť CRUD + sync cez overlay medzi fyzicky oddelenými hostmi,
+13. fyzicky vypnúť NODE3 host/VM a overiť správanie NODE1/NODE2,
+14. po návrate NODE3 overiť jeho lokálne dáta a convergence.
+
+Kompletný runbook je v `docs/04-multi-host-deployment.md`.
+
+Až po prvom úspešnom multi-host deployi riešiť:
+- conflict handling,
+- centralizované logovanie,
+- prípadne automatický CD deploy.
 
 ---
 
@@ -452,3 +467,32 @@ Opravené v `main`:
 Po oprave Adam potvrdil, že 6-service PostgreSQL Compose runtime funguje.
 Tento incident je uzavretý; poznámka ostáva ako vysvetlenie rozdielu PostgreSQL
 18 oproti starším image verziám.
+
+
+---
+
+### Multi-host deployment readiness
+
+Repo teraz rozlišuje dva deployment režimy:
+
+```text
+docker/docker-compose.yml
+  = lokálna simulácia na jednom Docker hoste
+
+docker/docker-stack.yml
+  = reálne multi-host Docker Swarm nasadenie
+```
+
+Aplikačný image sa má publikovať cez GitHub Actions do:
+
+```text
+ghcr.io/mackaminka/dsd-projekt-ao:latest
+```
+
+Multi-host stack neobsahuje `build:`, pretože `docker stack deploy` image
+na worker hostoch nestavia. Všetky hosty používajú rovnaký image z registry.
+
+Aktuálny neoverený checkpoint:
+- GitHub Actions workflow ešte treba potvrdiť úspešným runom,
+- tri reálne Docker hosty/VM ešte nie sú vytvorené/joinuté,
+- overlay komunikácia medzi rôznymi hostmi ešte nie je potvrdená.
