@@ -97,6 +97,50 @@ docker compose -f docker/docker-compose.yml down
 
 Nepoužívaj `down -v`, pokiaľ nechceš zmazať aj PostgreSQL volumes a ich dáta.
 
+## Demo offline režimu bez Docker príkazov
+
+1. Otvor napr. `http://127.0.0.1:8003/dashboard`.
+2. Klikni **Izolovať uzol**.
+3. NODE3 zostane lokálne funkčný, ale status sa zmení na `Izolovaný`.
+4. Vytvor na NODE3 novú stanicu.
+5. Skontroluj, že NODE1/NODE2 ju zatiaľ nevidia.
+6. Na NODE3 sleduj rast `Čakajúce v Outboxe`.
+7. Klikni **Pripojiť uzol**.
+8. Worker okamžite skúsi pending operácie doručiť.
+9. Over stanicu na NODE1 a NODE2.
+
+Tvrdé failure testy:
+
+```powershell
+# API crash
+docker compose -f docker/docker-compose.yml stop node3
+docker compose -f docker/docker-compose.yml start node3
+
+# DB crash
+docker compose -f docker/docker-compose.yml stop node3-db
+docker compose -f docker/docker-compose.yml start node3-db
+
+# celý uzol
+docker compose -f docker/docker-compose.yml stop node3 node3-db
+docker compose -f docker/docker-compose.yml start node3-db node3
+```
+
+## Overenie Alembic revision
+
+Po rebuilde:
+
+```powershell
+docker compose -f docker/docker-compose.yml exec node1 alembic current
+docker compose -f docker/docker-compose.yml exec node2 alembic current
+docker compose -f docker/docker-compose.yml exec node3 alembic current
+```
+
+Očakávaná revision:
+
+```text
+20261027_0001 (head)
+```
+
 ## Docker Swarm – Overlay network
 
 `docker/docker-compose.swarm.yml` dopĺňa lokálny Compose o overlay sieť a
