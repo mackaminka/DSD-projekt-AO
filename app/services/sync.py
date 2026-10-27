@@ -5,6 +5,8 @@ from typing import Any
 import uuid
 
 import httpx
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
 
 from app.db import get_db_connection
 from app.models.sync import SyncOperationPayload
@@ -26,105 +28,167 @@ def record_outbox_operation(
     entity_code: str,
     operation_type: str,
     payload: dict[str, Any],
+    connection: Connection | None = None,
 ) -> list[str]:
-    """Record an operation in the outbox for all peer nodes. Returns generated operation IDs."""
+    """Store outbox operations for peer nodes.
+
+    When a connection is supplied, the outbox rows participate in the caller's
+    transaction together with the business change.
+    """
     peers = [node for node in ALL_NODES if node != origin_node]
     now_iso = datetime.now(timezone.utc).isoformat()
     op_ids: list[str] = []
 
-    with get_db_connection() as conn:
-        cursor = conn.cursor()
+    owns_connection = connection is None
+    conn = connection or get_db_connection()
+
+    try:
         for peer in peers:
             op_id = str(uuid.uuid4())
             op_ids.append(op_id)
-            cursor.execute(
-                """
-                INSERT INTO sync_outbox (
-                    operation_id, origin_node, target_node, entity_type,
-                    entity_code, operation_type, payload, status, created_at, attempt_count
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, 0)
-                """,
-                (
-                    op_id,
-                    origin_node,
-                    peer,
-                    "station",
-                    entity_code,
-                    operation_type,
-                    json.dumps(payload),
-                    now_iso,
+
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO sync_outbox (
+                        operation_id, origin_node, target_node, entity_type,
+                        entity_code, operation_type, payload, status,
+                        created_at, attempt_count
+                    )
+                    VALUES (
+                        :operation_id, :origin_node, :target_node, :entity_type,
+                        :entity_code, :operation_type, :payload, 'pending',
+                        :created_at, 0
+                    )
+                    """
                 ),
+                {
+                    "operation_id": op_id,
+                    "origin_node": origin_node,
+                    "target_node": peer,
+                    "entity_type": "station",
+                    "entity_code": entity_code,
+                    "operation_type": operation_type,
+                    "payload": json.dumps(payload),
+                    "created_at": now_iso,
+                },
             )
-        conn.commit()
+
+        if owns_connection:
+            conn.commit()
+    finally:
+        if owns_connection:
+            conn.close()
 
     return op_ids
 
 
 def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
-    """Apply an incoming sync operation idempotently.
-
-    If operation_id was already processed, ignore safely and return already_applied.
-    """
+    """Apply an incoming sync operation idempotently."""
     now_iso = datetime.now(timezone.utc).isoformat()
 
     with get_db_connection() as conn:
-        cursor = conn.cursor()
+        existing = conn.execute(
+            text(
+                """
+                SELECT operation_id
+                FROM applied_operations
+                WHERE operation_id = :operation_id
+                """
+            ),
+            {"operation_id": op.operation_id},
+        ).scalar_one_or_none()
 
-        # Idempotency check: Has this operation_id been applied before?
-        cursor.execute(
-            "SELECT operation_id FROM applied_operations WHERE operation_id = ?",
-            (op.operation_id,),
-        )
-        if cursor.fetchone():
+        if existing:
             return {
                 "status": "already_applied",
                 "operation_id": op.operation_id,
                 "message": "Operation already applied previously (idempotent skip).",
             }
 
-        # Apply domain change to charging_stations
         if op.operation_type == "UPSERT":
             station_code = op.entity_code
             connector_type = op.payload.get("connector_type", "Unknown")
             status_val = op.payload.get("status", "free")
             max_power_kw = int(op.payload.get("max_power_kw", 50))
 
-            cursor.execute(
-                "SELECT id FROM charging_stations WHERE station_code = ?",
-                (station_code,),
-            )
-            row = cursor.fetchone()
-            if row:
-                cursor.execute(
+            station_id = conn.execute(
+                text(
                     """
-                    UPDATE charging_stations
-                    SET connector_type = ?, status = ?, max_power_kw = ?
-                    WHERE station_code = ?
-                    """,
-                    (connector_type, status_val, max_power_kw, station_code),
+                    SELECT id
+                    FROM charging_stations
+                    WHERE station_code = :station_code
+                    """
+                ),
+                {"station_code": station_code},
+            ).scalar_one_or_none()
+
+            if station_id is not None:
+                conn.execute(
+                    text(
+                        """
+                        UPDATE charging_stations
+                        SET connector_type = :connector_type,
+                            status = :status,
+                            max_power_kw = :max_power_kw
+                        WHERE station_code = :station_code
+                        """
+                    ),
+                    {
+                        "connector_type": connector_type,
+                        "status": status_val,
+                        "max_power_kw": max_power_kw,
+                        "station_code": station_code,
+                    },
                 )
             else:
-                cursor.execute(
-                    """
-                    INSERT INTO charging_stations (station_code, connector_type, status, max_power_kw)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (station_code, connector_type, status_val, max_power_kw),
+                conn.execute(
+                    text(
+                        """
+                        INSERT INTO charging_stations (
+                            station_code, connector_type, status, max_power_kw
+                        )
+                        VALUES (
+                            :station_code, :connector_type, :status, :max_power_kw
+                        )
+                        """
+                    ),
+                    {
+                        "station_code": station_code,
+                        "connector_type": connector_type,
+                        "status": status_val,
+                        "max_power_kw": max_power_kw,
+                    },
                 )
 
         elif op.operation_type == "DELETE":
-            cursor.execute(
-                "DELETE FROM charging_stations WHERE station_code = ?",
-                (op.entity_code,),
+            conn.execute(
+                text(
+                    """
+                    DELETE FROM charging_stations
+                    WHERE station_code = :station_code
+                    """
+                ),
+                {"station_code": op.entity_code},
             )
 
-        # Mark operation as applied in applied_operations table
-        cursor.execute(
-            """
-            INSERT INTO applied_operations (operation_id, origin_node, operation_type, applied_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            (op.operation_id, op.origin_node, op.operation_type, now_iso),
+        conn.execute(
+            text(
+                """
+                INSERT INTO applied_operations (
+                    operation_id, origin_node, operation_type, applied_at
+                )
+                VALUES (
+                    :operation_id, :origin_node, :operation_type, :applied_at
+                )
+                """
+            ),
+            {
+                "operation_id": op.operation_id,
+                "origin_node": op.origin_node,
+                "operation_type": op.operation_type,
+                "applied_at": now_iso,
+            },
         )
         conn.commit()
 
@@ -136,26 +200,25 @@ def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
 
 
 async def flush_outbox() -> dict[str, int]:
-    """Attempt to deliver all pending operations in the sync_outbox to online peers."""
+    """Attempt to deliver all pending operations to online peer nodes."""
     peer_urls = get_peer_urls()
 
     with get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            SELECT operation_id, origin_node, target_node, entity_type,
-                   entity_code, operation_type, payload, attempt_count
-            FROM sync_outbox
-            WHERE status = 'pending'
-            ORDER BY created_at ASC
-            """
-        )
-        pending_rows = cursor.fetchall()
+        pending_rows = conn.execute(
+            text(
+                """
+                SELECT operation_id, origin_node, target_node, entity_type,
+                       entity_code, operation_type, payload, attempt_count
+                FROM sync_outbox
+                WHERE status = 'pending'
+                ORDER BY created_at ASC
+                """
+            )
+        ).mappings().all()
 
     if not pending_rows:
         return {"delivered": 0, "failed": 0, "total_pending": 0}
 
-    # Optimization: Probe online peers first so offline nodes don't cause repetitive timeouts
     distinct_targets = {row["target_node"] for row in pending_rows}
     online_peers: set[str] = set()
 
@@ -164,9 +227,10 @@ async def flush_outbox() -> dict[str, int]:
             base_url = peer_urls.get(target)
             if not base_url:
                 continue
+
             try:
-                res = await probe_client.get(f"{base_url}/health")
-                if res.status_code == 200:
+                response = await probe_client.get(f"{base_url}/health")
+                if response.status_code == 200:
                     online_peers.add(target)
             except Exception:
                 pass
@@ -181,22 +245,25 @@ async def flush_outbox() -> dict[str, int]:
             target_base_url = peer_urls.get(target_node)
 
             if not target_base_url or target_node not in online_peers:
-                # Target is currently offline or unreachable
                 failed_count += 1
                 with get_db_connection() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute(
-                        """
-                        UPDATE sync_outbox
-                        SET attempt_count = attempt_count + 1, last_error = 'Target node offline / unreachable'
-                        WHERE operation_id = ?
-                        """,
-                        (op_id,),
+                    conn.execute(
+                        text(
+                            """
+                            UPDATE sync_outbox
+                            SET attempt_count = attempt_count + 1,
+                                last_error = :last_error
+                            WHERE operation_id = :operation_id
+                            """
+                        ),
+                        {
+                            "last_error": "Target node offline / unreachable",
+                            "operation_id": op_id,
+                        },
                     )
                     conn.commit()
                 continue
 
-            payload_data = json.loads(row["payload"])
             sync_body = {
                 "operation_id": op_id,
                 "origin_node": row["origin_node"],
@@ -204,37 +271,50 @@ async def flush_outbox() -> dict[str, int]:
                 "entity_type": row["entity_type"],
                 "entity_code": row["entity_code"],
                 "operation_type": row["operation_type"],
-                "payload": payload_data,
+                "payload": json.loads(row["payload"]),
             }
 
             try:
-                res = await client.post(f"{target_base_url}/sync/apply", json=sync_body)
-                if res.status_code in (200, 201):
-                    with get_db_connection() as conn:
-                        cursor = conn.cursor()
-                        cursor.execute(
+                response = await client.post(
+                    f"{target_base_url}/sync/apply",
+                    json=sync_body,
+                )
+                if response.status_code not in (200, 201):
+                    raise RuntimeError(
+                        f"HTTP {response.status_code}: {response.text[:100]}"
+                    )
+
+                with get_db_connection() as conn:
+                    conn.execute(
+                        text(
                             """
                             UPDATE sync_outbox
-                            SET status = 'delivered', attempt_count = attempt_count + 1, last_error = NULL
-                            WHERE operation_id = ?
-                            """,
-                            (op_id,),
-                        )
-                        conn.commit()
-                    delivered_count += 1
-                else:
-                    raise Exception(f"HTTP {res.status_code}: {res.text[:100]}")
-            except Exception as e:
+                            SET status = 'delivered',
+                                attempt_count = attempt_count + 1,
+                                last_error = NULL
+                            WHERE operation_id = :operation_id
+                            """
+                        ),
+                        {"operation_id": op_id},
+                    )
+                    conn.commit()
+                delivered_count += 1
+            except Exception as exc:
                 failed_count += 1
                 with get_db_connection() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute(
-                        """
-                        UPDATE sync_outbox
-                        SET attempt_count = attempt_count + 1, last_error = ?
-                        WHERE operation_id = ?
-                        """,
-                        (str(e)[:250], op_id),
+                    conn.execute(
+                        text(
+                            """
+                            UPDATE sync_outbox
+                            SET attempt_count = attempt_count + 1,
+                                last_error = :last_error
+                            WHERE operation_id = :operation_id
+                            """
+                        ),
+                        {
+                            "last_error": str(exc)[:250],
+                            "operation_id": op_id,
+                        },
                     )
                     conn.commit()
 
@@ -246,29 +326,33 @@ async def flush_outbox() -> dict[str, int]:
 
 
 def get_sync_status(current_node: str) -> dict[str, Any]:
-    """Return summary statistics of pending, delivered, and applied sync operations."""
+    """Return pending, delivered, and applied synchronization statistics."""
     with get_db_connection() as conn:
-        cursor = conn.cursor()
+        pending_count = conn.execute(
+            text("SELECT COUNT(*) FROM sync_outbox WHERE status = 'pending'")
+        ).scalar_one()
+        delivered_count = conn.execute(
+            text("SELECT COUNT(*) FROM sync_outbox WHERE status = 'delivered'")
+        ).scalar_one()
+        applied_count = conn.execute(
+            text("SELECT COUNT(*) FROM applied_operations")
+        ).scalar_one()
 
-        cursor.execute("SELECT COUNT(*) FROM sync_outbox WHERE status = 'pending'")
-        pending_count = cursor.fetchone()[0]
-
-        cursor.execute("SELECT COUNT(*) FROM sync_outbox WHERE status = 'delivered'")
-        delivered_count = cursor.fetchone()[0]
-
-        cursor.execute("SELECT COUNT(*) FROM applied_operations")
-        applied_count = cursor.fetchone()[0]
-
-        cursor.execute(
-            """
-            SELECT operation_id, target_node, entity_code, operation_type, created_at, attempt_count, last_error
-            FROM sync_outbox
-            WHERE status = 'pending'
-            ORDER BY created_at DESC
-            LIMIT 10
-            """
-        )
-        recent_pending = [dict(r) for r in cursor.fetchall()]
+        recent_pending = [
+            dict(row)
+            for row in conn.execute(
+                text(
+                    """
+                    SELECT operation_id, target_node, entity_code,
+                           operation_type, created_at, attempt_count, last_error
+                    FROM sync_outbox
+                    WHERE status = 'pending'
+                    ORDER BY created_at DESC
+                    LIMIT 10
+                    """
+                )
+            ).mappings().all()
+        ]
 
     return {
         "current_node": current_node,
