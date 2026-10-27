@@ -19,7 +19,9 @@ def test_sync_status_endpoint() -> None:
 
 def test_outbox_records_operations_on_station_creation() -> None:
     initial_status = client.get("/sync/status").json()
-    initial_pending = initial_status["pending_count"]
+    initial_total = (
+        initial_status["pending_count"] + initial_status["delivered_count"]
+    )
 
     # Create a unique station
     station_code = f"Sync-Test-Station-{uuid.uuid4().hex[:6]}"
@@ -34,9 +36,12 @@ def test_outbox_records_operations_on_station_creation() -> None:
     )
     assert res.status_code == 201
 
-    # Outbox should have recorded 2 operations (one for node2 and one for node3)
+    # Outbox should have recorded 2 operations (one for node2 and one for node3).
+    # We assert total durable outbox rows rather than only "pending" because
+    # delivery state is a separate concern from recording the outbox event.
     new_status = client.get("/sync/status").json()
-    assert new_status["pending_count"] >= initial_pending + 2
+    new_total = new_status["pending_count"] + new_status["delivered_count"]
+    assert new_total >= initial_total + 2
 
 
 def test_idempotent_sync_apply() -> None:
