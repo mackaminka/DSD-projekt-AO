@@ -72,16 +72,30 @@ Adresy API:
 - NODE2: `http://127.0.0.1:8002`
 - NODE3: `http://127.0.0.1:8003`
 
-Každý uzol používa vlastný SQLite súbor v samostatnom pomenovanom volume.
+Compose spúšťa tri API kontajnery a tri PostgreSQL kontajnery:
+
+```text
+node1 -> node1-db
+node2 -> node2-db
+node3 -> node3-db
+```
+
+Skontroluj stav:
+
+```powershell
+docker compose -f docker/docker-compose.yml ps
+```
+
+DB služby majú byť `healthy`. Health endpoint API má obsahovať
+`database_backend: postgresql`.
+
 Zastavenie kontajnerov zachová dáta:
 
 ```powershell
 docker compose -f docker/docker-compose.yml down
 ```
 
-Nepoužívaj `down -v`, pokiaľ nechceš zmazať aj databázové volumes.
-Aktuálna aplikácia ešte nepoužíva plánované PostgreSQL; Compose persistuje
-existujúcu SQLite databázu cez `SQLITE_DB_PATH`.
+Nepoužívaj `down -v`, pokiaľ nechceš zmazať aj PostgreSQL volumes a ich dáta.
 
 ## Docker Swarm – Overlay network
 
@@ -119,9 +133,9 @@ docker stack services branchdesk
 
 Pred prvým `docker stack deploy` nahraď `OWNER` účtom/organizáciou v registry.
 Swarm ignoruje Compose `build`, preto musí byť image v registry dostupný pre
-všetky Swarm hosty. Per-node volumes používajú lokálny Docker storage a
-placement constraints udržiavajú každý uzol na jeho hostiteľovi; pri strate
-hostiteľa sa jeho dáta automaticky nepremigrujú.
+všetky Swarm hosty. Per-node PostgreSQL volumes používajú lokálny Docker storage. Placement
+constraints držia `nodeX` aj `nodeX-db` na rovnakom označenom hostiteľovi;
+pri strate hostiteľa sa jeho databázové dáta automaticky nepremigrujú.
 
 ## Testy
 
