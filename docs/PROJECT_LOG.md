@@ -213,3 +213,47 @@ Pôvodný one-liner na výpis `app.routes` zlyhal na `AttributeError: '_Included
   do jedného Docker Swarm clustra; overlay sieť musí byť overená medzi hostmi.
 - Aktualizovaná architektúra, README, setup návod a PROJECT_STATE, aby táto
   požiadavka nebola zamieňaná s lokálnou Compose validáciou.
+
+
+---
+
+## 2026-10-27 – PostgreSQL + SQLAlchemy pre tri uzly
+
+### Urobené
+- databázová vrstva `app/db.py` bola prerobená zo SQLite-specific `sqlite3`
+  na SQLAlchemy Core,
+- produkčný Docker runtime používa `DATABASE_URL` s Psycopg 3 a PostgreSQL,
+- zachovaný SQLite fallback pre jednoduchý direct-dev režim a testy,
+- `docker/docker-compose.yml` teraz obsahuje 6 služieb:
+  - `node1` + `node1-db`,
+  - `node2` + `node2-db`,
+  - `node3` + `node3-db`,
+- každý PostgreSQL kontajner používa vlastný pomenovaný persistentný volume,
+- DB služby majú `pg_isready` healthcheck a API služby v lokálnom Compose
+  čakajú na `service_healthy`,
+- Swarm placement constraints boli rozšírené aj na DB služby, aby API a jeho
+  PostgreSQL ostali na rovnakom označenom hostiteľovi,
+- `GET /health` teraz vracia aj `database` a `database_backend`,
+- sync SQL bol prerobený na parametrizované SQLAlchemy queries kompatibilné s
+  PostgreSQL aj SQLite,
+- business CREATE/PATCH/DELETE a zápis do `sync_outbox` sa vykonávajú v jednej
+  DB transakcii,
+- dokumentácia bola zosúladená so skutočnou doménou nabíjacích staníc.
+
+### Overenie v AI nástrojovom prostredí
+- zmenená databázová/API/sync logika bola spustená na izolovanom SQLite
+  testovacom backende,
+- výsledok: `14 passed`,
+- Compose YAML bol syntakticky načítaný a obsahuje 6 služieb + 3 volumes.
+
+### Zatiaľ neoverené človekom
+- reálny PostgreSQL Docker Compose runtime po tejto zmene,
+- `database_backend=postgresql` na všetkých troch `/health`,
+- zachovanie PostgreSQL dát po `docker compose down` / `up`,
+- reálna replikácia NODE1 -> NODE2/NODE3 na PostgreSQL,
+- offline NODE3 -> pending outbox -> reconnect.
+
+### Ďalší krok
+1. Adam vykoná PostgreSQL Compose smoke test podľa `PROJECT_STATE.md`.
+2. Po úspešnom runtime overení pridať Alembic a prvú verzovanú migráciu.
+3. Potom manuálne overiť offline/reconnect scenár.
