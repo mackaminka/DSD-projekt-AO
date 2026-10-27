@@ -6,7 +6,7 @@ Semestrálny projekt z predmetu **Distribuované spracovanie dát**.
 
 **Variant 2: Kontajnerizovaný distribuovaný informačný systém**
 
-Pracovná aplikačná doména je **BranchDesk** – jednoduchý distribuovaný systém servisných požiadaviek pre viacero pobočiek.
+Projekt používa názov **BranchDesk**; aktuálna implementovaná demo doména je distribuovaná správa **nabíjacích staníc** na troch uzloch.
 
 > **Pred začiatkom práce si prečítaj [PROJECT_STATE.md](PROJECT_STATE.md).**  
 > Obsahuje aktuálny stav, checkboxy, spôsob spustenia, testovania, ďalší plán a handoff informácie pre ľudí aj AI asistentov.
