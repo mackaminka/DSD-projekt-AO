@@ -21,7 +21,10 @@ Projekt používa názov **BranchDesk**; aktuálna implementovaná demo doména 
 - spustenie troch API uzlov v Docker Compose,
 - samostatný PostgreSQL kontajner a persistentný volume pre každý uzol,
 - SQLAlchemy databázová vrstva,
-- durable outbox + idempotentná synchronizácia.
+- durable outbox + idempotentná synchronizácia,
+- farebné rozlíšenie NODE1/NODE2/NODE3 v dashboarde,
+- demo tlačidlo na sieťovú izoláciu/reconnect uzla,
+- Alembic verzovanie databázovej schémy.
 
 ## Rýchle lokálne spustenie – Windows PowerShell
 
@@ -82,6 +85,22 @@ odstráni PostgreSQL volumes aj ich dáta.
 Táto konfigurácia je základná simulácia troch uzlov na jednom počítači.
 Overuje viacero inštancií aplikácie, ale nie multi-host sieťovanie; sama osebe
 nepredstavuje plnohodnotné nasadenie pre hodnotenie.
+
+## Demo sieťového výpadku
+
+Otvor dashboard ľubovoľného uzla a klikni **Izolovať uzol**.
+
+- NODE1 má oranžový akcent,
+- NODE2 modrý,
+- NODE3 zelený.
+
+Izolácia nechá lokálny API + PostgreSQL bežať, ale pozastaví replikáciu. Vytvor
+počas izolácie novú stanicu; ostatné uzly ju zatiaľ neuvidia a outbox ukáže
+pending operácie. Po kliknutí **Pripojiť uzol** sa pending zmeny automaticky
+odošlú.
+
+Toto je preferovaný scenár pre požiadavku „odpojenie uzla, lokálna práca
+pokračuje“.
 
 ## Docker Swarm a Overlay sieť
 
