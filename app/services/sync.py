@@ -10,6 +10,7 @@ from sqlalchemy.engine import Connection
 
 from app.db import get_db_connection
 from app.models.sync import SyncOperationPayload
+from app.simulation import is_network_isolated
 
 ALL_NODES = ["node1", "node2", "node3"]
 
@@ -219,6 +220,13 @@ async def flush_outbox() -> dict[str, int]:
     if not pending_rows:
         return {"delivered": 0, "failed": 0, "total_pending": 0}
 
+    if is_network_isolated():
+        return {
+            "delivered": 0,
+            "failed": len(pending_rows),
+            "total_pending": len(pending_rows),
+        }
+
     distinct_targets = {row["target_node"] for row in pending_rows}
     online_peers: set[str] = set()
 
@@ -231,7 +239,9 @@ async def flush_outbox() -> dict[str, int]:
             try:
                 response = await probe_client.get(f"{base_url}/health")
                 if response.status_code == 200:
-                    online_peers.add(target)
+                    health_data = response.json()
+                    if health_data.get("network_mode") != "isolated":
+                        online_peers.add(target)
             except Exception:
                 pass
 
