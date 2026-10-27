@@ -7,6 +7,14 @@ services:
       restart_policy:
         condition: on-failure
 
+  node1-db:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node1
+      restart_policy:
+        condition: on-failure
+
   node2:
     deploy:
       placement:
@@ -15,7 +23,23 @@ services:
       restart_policy:
         condition: on-failure
 
+  node2-db:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node2
+      restart_policy:
+        condition: on-failure
+
   node3:
+    deploy:
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node3
+      restart_policy:
+        condition: on-failure
+
+  node3-db:
     deploy:
       placement:
         constraints:
