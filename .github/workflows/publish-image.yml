@@ -1,4 +1,4 @@
-name: Publish BranchDesk Docker image
+name: Test and publish BranchDesk Docker image
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
     paths:
       - 'app/**'
       - 'migrations/**'
+      - 'tests/**'
       - 'docker/Dockerfile'
       - 'requirements.txt'
       - 'alembic.ini'
@@ -18,11 +19,25 @@ permissions:
   packages: write
 
 jobs:
-  build-and-push:
+  test-build-push:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m pytest -q
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
