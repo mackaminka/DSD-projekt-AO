@@ -25,7 +25,7 @@ services:
       POSTGRES_USER: branchdesk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
     volumes:
-      - node1-db-data:/var/lib/postgresql/data
+      - node1-db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
       interval: 5s
@@ -61,7 +61,7 @@ services:
       POSTGRES_USER: branchdesk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
     volumes:
-      - node2-db-data:/var/lib/postgresql/data
+      - node2-db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
       interval: 5s
@@ -97,7 +97,7 @@ services:
       POSTGRES_USER: branchdesk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
     volumes:
-      - node3-db-data:/var/lib/postgresql/data
+      - node3-db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
       interval: 5s
