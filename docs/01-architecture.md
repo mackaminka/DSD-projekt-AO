@@ -5,16 +5,19 @@
 Každý uzol je samostatná inštancia systému.
 
 ```text
-NODE1                    NODE2                    NODE3
-┌──────────────┐        ┌──────────────┐        ┌──────────────┐
-│ API / Web    │        │ API / Web    │        │ API / Web    │
-├──────────────┤        ├──────────────┤        ├──────────────┤
-│ Sync worker  │        │ Sync worker  │        │ Sync worker  │
-├──────────────┤        ├──────────────┤        ├──────────────┤
-│ PostgreSQL   │        │ PostgreSQL   │        │ PostgreSQL   │
-└──────┬───────┘        └──────┬───────┘        └──────┬───────┘
-       │                       │                       │
-   volume-1                volume-2                volume-3
+NODE1                         NODE2                         NODE3
+┌──────────────┐             ┌──────────────┐             ┌──────────────┐
+│ node1 API    │◄── REST ───►│ node2 API    │◄── REST ───►│ node3 API    │
+│ + sync worker│             │ + sync worker│             │ + sync worker│
+└──────┬───────┘             └──────┬───────┘             └──────┬───────┘
+       │ DATABASE_URL                │ DATABASE_URL                │ DATABASE_URL
+       ▼                             ▼                             ▼
+┌──────────────┐             ┌──────────────┐             ┌──────────────┐
+│ node1-db     │             │ node2-db     │             │ node3-db     │
+│ PostgreSQL   │             │ PostgreSQL   │             │ PostgreSQL   │
+└──────┬───────┘             └──────┬───────┘             └──────┬───────┘
+       ▼                             ▼                             ▼
+ node1-db-data                  node2-db-data                  node3-db-data
 ```
 
 Každý uzol:
@@ -50,29 +53,25 @@ Pri business zmene:
 
 ## Outbox
 
-Predbežná tabuľka:
+Aktuálna implementácia používa tabuľku `sync_outbox`. Pre každý peer vznikne
+samostatný durable záznam:
 
 ```text
-sync_operations
-- operation_id UUID
+sync_outbox
+- operation_id
 - origin_node
+- target_node
 - entity_type
-- entity_id
+- entity_code
 - operation_type
 - payload
-- created_at
-```
-
-Doručenie jednotlivým peerom:
-
-```text
-operation_delivery
-- operation_id
-- target_node
 - status
+- created_at
 - attempt_count
-- last_attempt
+- last_error
 ```
+
+Business zmena a príslušné outbox záznamy sa commitujú v jednej transakcii.
 
 ## Idempotencia
 
@@ -108,6 +107,7 @@ Multi-host nasadenie a komunikácia cez overlay sieť sú samostatným krokom
 overenia a nesmú sa považovať za splnené iba úspešnou lokálnou Compose simuláciou.
 
 ### Aktuálna databáza
-Aplikácia momentálne používa SQLite. Každý uzol má preto vlastný SQLite súbor
-v persistentnom volume; PostgreSQL z diagramu cieľovej architektúry zatiaľ nie
-je implementované.
+Docker Compose používa tri samostatné PostgreSQL kontajnery a tri samostatné
+persistentné volumes. Databázový prístup je abstrahovaný cez SQLAlchemy.
+SQLite ostáva iba ako fallback pri priamom vývoji bez `DATABASE_URL` a ako
+izolovaný backend automatických testov.
