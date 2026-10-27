@@ -13,9 +13,9 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.1.0 – minimálna FastAPI aplikácia**
+**0.2.0 – tri uzly + PostgreSQL databázový kontajner pre každý uzol**
 
-Aktualizované: **2026-10-26**
+Aktualizované: **2026-10-27**
 
 ## Aktuálny cieľ projektu
 
@@ -60,41 +60,48 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] Docker image a Compose konfigurácia pre jedno API
 - [x] Docker build a spustenie jedného API potvrdené Adamom
 
-### Etapa 2 – databáza a tickety
+### Etapa 2 – databáza a nabíjacie stanice
 
-- [ ] PostgreSQL
-- [ ] SQLAlchemy
+- [x] PostgreSQL ako produkčný Docker backend
+- [x] samostatný PostgreSQL kontajner pre NODE1, NODE2 a NODE3
+- [x] samostatný persistentný PostgreSQL volume pre každý uzol
+- [x] SQLAlchemy databázová vrstva
+- [x] Psycopg 3 PostgreSQL driver
+- [x] CRUD model/doména nabíjacích staníc
+- [x] CRUD endpointy nabíjacích staníc
+- [x] DB health informácia v `GET /health`
+- [x] automatické testy na izolovanom SQLite backende
 - [ ] Alembic migrácie
-- [ ] model `Ticket`
-- [ ] vytvorenie ticketu
-- [ ] zoznam ticketov
-- [ ] detail ticketu
-- [ ] úprava ticketu
-- [ ] základné DB testy
+- [ ] PostgreSQL Compose runtime potvrdený Adamom
+- [ ] persistence PostgreSQL dát potvrdená po `docker compose down/up`
 
 ### Neskoršie etapy
 
 - [x] Dockerizácia jedného API uzla (zatiaľ bez databázy)
-- [x] tri oddelené persistentné SQLite volumes – po jednom na uzol
-- [x] tri lokálne uzly cez Docker Compose, každý s vlastným SQLite DB volume
+- [x] tri oddelené persistentné PostgreSQL volumes – po jednom na uzol
+- [x] tri lokálne API uzly cez Docker Compose
+- [x] tri samostatné PostgreSQL DB kontajnery cez Docker Compose
 - [x] Compose konfigurácia peer URL pre node-to-node komunikáciu
-- [ ] outbox
-- [ ] sync worker
-- [ ] retry
-- [ ] idempotencia
-- [ ] offline node + reconnect
+- [x] durable outbox
+- [x] background sync worker
+- [x] retry pending operácií
+- [x] idempotentné prijatie operácií
+- [ ] offline node + reconnect manuálne overené na reálnom Compose
 - [ ] conflict handling
-- [ ] health panel
+- [x] health/dashboard panel
 - [ ] tri VM / Docker hosty – požiadavka pre plné hodnotenie
 - [x] Docker Swarm stack override s Overlay network a placement constraints
 - [ ] nasadenie a overenie Docker Swarm + overlay network na troch hostiteľoch
 - [ ] centralizované logovanie
 - [ ] CI/CD
 
-PostgreSQL zostáva cieľom Etapy 2; súčasná aplikácia stále používa SQLite.
-Compose preto perzistuje tri samostatné SQLite databázy a nepripája PostgreSQL.
-Lokálne tri kontajnery sú iba základná simulácia. Plné multi-host overenie
-vyžaduje tri VM alebo samostatné Docker hosty v jednom Swarm clustri.
+Docker Compose teraz obsahuje 6 služieb: NODE1/NODE2/NODE3 a ku každému
+samostatný PostgreSQL kontajner. Produkčný Docker runtime používa PostgreSQL.
+SQLite ostáva iba ako jednoduchý fallback pri priamom lokálnom spustení bez
+DATABASE_URL a ako izolovaný backend automatických testov.
+
+Lokálna Compose konfigurácia je základná simulácia. Plné multi-host overenie
+stále vyžaduje tri VM alebo samostatné Docker hosty v jednom Swarm clustri.
 
 ---
 
@@ -136,11 +143,14 @@ NODE_ID=node1
 
 endpoint vráti `node1`.
 
-Zatiaľ ide iba o **aplikačný health check**. Kontrola databázy pribudne po pridaní PostgreSQL.
+`/health` teraz kontroluje aj databázu a vracia `database` a
+`database_backend` (napr. `postgresql` alebo `sqlite`).
 
 ### `GET /stations`
 
-Vracia zoznam nabíjacích staníc z lokálnej SQLite databázy (`charging_stations`). Pri štarte aplikácie sa tabuľka automaticky vytvorí a naplní počiatočnými 2 stanicami:
+Vracia zoznam nabíjacích staníc z lokálnej databázy uzla (`charging_stations`).
+V Docker Compose je databázou PostgreSQL; pri priamom vývoji bez
+`DATABASE_URL` sa použije SQLite fallback. Pri štarte aplikácie sa tabuľka automaticky vytvorí a naplní počiatočnými 2 stanicami:
 - `OC Central Ultra` (CCS / Ultra-Fast, 150 kW, status: free)
 - `Landererova Normal` (Type 2 / AC, 22 kW, status: charging)
 
@@ -276,8 +286,17 @@ docker compose -f docker/docker-compose.yml up --build -d
 ```
 
 NODE1 počúva na `http://127.0.0.1:8001`, NODE2 na
-`http://127.0.0.1:8002` a NODE3 na `http://127.0.0.1:8003`. Každý má
-samostatný volume s SQLite súborom `stations.db`; zastavenie zachová dáta:
+`http://127.0.0.1:8002` a NODE3 na `http://127.0.0.1:8003`.
+
+Compose spúšťa 6 služieb:
+
+```text
+node1     -> node1-db (PostgreSQL)
+node2     -> node2-db (PostgreSQL)
+node3     -> node3-db (PostgreSQL)
+```
+
+Každý PostgreSQL kontajner má vlastný pomenovaný volume; `down` dáta zachová:
 
 ```powershell
 docker compose -f docker/docker-compose.yml down
@@ -305,9 +324,9 @@ docker stack deploy -c docker/docker-compose.yml -c docker/docker-compose.swarm.
 ```
 
 Compose/Swarm YAML validácia je potrebná ešte pred nasadením. Samotný multi-host
-beh a prežitie výpadku hostiteľa zatiaľ neboli človekom ani nástrojom
-overené. SQLite volumes sú lokálne pre hostiteľa; placement constraints
-zabraňujú presunu databázy na iný host, ale neposkytujú zálohovanie.
+beh a prežitie výpadku hostiteľa zatiaľ neboli človekom overené. PostgreSQL
+volumes sú lokálne pre hostiteľa; placement constraints držia API a jeho DB na
+rovnakom označenom Swarm hoste, ale neposkytujú zálohovanie.
 
 Overenie v AI nástrojovom prostredí: `docker compose config --quiet` aj zlúčený
 `docker stack config` prešli; `python -m pytest -q` skončilo výsledkom
@@ -318,26 +337,25 @@ Spustenie na počítačoch členov tímu zatiaľ nie je potvrdené.
 
 ## Predpokladaný ďalší postup práce
 
-Najbližší väčší krok je **Etapa 2 – PostgreSQL databáza a CRUD ticketov**.
+Najbližší krok je **overiť novú PostgreSQL verziu na reálnom Docker Desktop**
+a potom zaviesť **Alembic migrácie**.
 
-Keďže Docker Compose už reálne funguje, databázu budeme pridávať priamo do Compose namiesto dočasného samostatného lokálneho PostgreSQL.
+Postup:
 
-Predbežný postup:
+1. `git pull`,
+2. `docker compose -f docker/docker-compose.yml down`,
+3. `docker compose -f docker/docker-compose.yml up --build -d`,
+4. overiť, že beží 6 služieb a tri DB služby sú `healthy`,
+5. overiť `/health` na portoch 8001/8002/8003 a hodnotu
+   `database_backend=postgresql`,
+6. vytvoriť stanicu na NODE1 a overiť replikáciu na NODE2/NODE3,
+7. urobiť `docker compose down` a `up -d` a potvrdiť persistence,
+8. následne pridať Alembic a prvú verzovanú DB migráciu namiesto spoliehania sa
+   iba na `metadata.create_all()`,
+9. potom manuálne otestovať offline NODE3 -> pending outbox -> reconnect.
 
-1. doplniť SQLAlchemy, PostgreSQL driver a konfiguračnú vrstvu,
-2. pridať PostgreSQL service do Compose,
-3. pridať persistentný DB volume,
-4. vytvoriť DB engine/session,
-5. navrhnúť minimálny model `Ticket`,
-6. zaviesť Alembic,
-7. vytvoriť prvú migráciu,
-8. pridať REST CRUD endpointy,
-9. doplniť DB a API testy,
-10. overiť persistence cez reštart kontajnerov,
-11. aktualizovať PROJECT_STATE, PROJECT_LOG a KNOW-HOW.
-
-Až po stabilnom lokálnom CRUD nahradíme súčasné SQLite úložiská plánovanou
-PostgreSQL integráciou a jej migráciami.
+Automatický suite po SQLAlchemy refaktore zostáva na izolovanom SQLite backende,
+aby testy nepotrebovali externý PostgreSQL proces.
 
 ---
 
