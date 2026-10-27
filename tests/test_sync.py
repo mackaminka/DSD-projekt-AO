@@ -139,6 +139,10 @@ def test_simulated_network_isolation_keeps_local_working_and_blocks_sync() -> No
     assert health["network_mode"] == "isolated"
     assert health["database"] == "ok"
 
+    nodes = client.get("/nodes/status").json()
+    self_node = next(node for node in nodes["nodes"] if node["is_self"])
+    assert self_node["status"] == "isolated"
+
     # Local CRUD must continue while the node is isolated.
     station_code = f"Offline-Local-{uuid.uuid4().hex[:6]}"
     create = client.post(
