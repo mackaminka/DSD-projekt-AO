@@ -22,6 +22,38 @@
       --purple: #8b5cf6;
       --purple-bg: rgba(139, 92, 246, 0.15);
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --node-soft: rgba(59, 130, 246, 0.07);
+      --node-accent-text: #93c5fd;
+    }
+
+    body.theme-node1 {
+      --bg: #1a140d;
+      --card-bg: #251d14;
+      --card-border: #4b3822;
+      --primary: #f59e0b;
+      --primary-hover: #d97706;
+      --node-soft: rgba(245, 158, 11, 0.08);
+      --node-accent-text: #fbbf24;
+    }
+
+    body.theme-node2 {
+      --bg: #0b1629;
+      --card-bg: #14233a;
+      --card-border: #29456f;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --node-soft: rgba(59, 130, 246, 0.08);
+      --node-accent-text: #93c5fd;
+    }
+
+    body.theme-node3 {
+      --bg: #0c1914;
+      --card-bg: #15261f;
+      --card-border: #295440;
+      --primary: #10b981;
+      --primary-hover: #059669;
+      --node-soft: rgba(16, 185, 129, 0.08);
+      --node-accent-text: #6ee7b7;
     }
 
     * {
@@ -63,7 +95,7 @@
     }
 
     .logo-badge {
-      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      background: linear-gradient(135deg, var(--primary), #8b5cf6);
       color: white;
       font-weight: 800;
       padding: 8px 14px;
@@ -90,9 +122,9 @@
     }
 
     .current-node-badge {
-      background: #1e293b;
-      border: 1px solid #3b82f6;
-      color: #60a5fa;
+      background: var(--node-soft);
+      border: 1px solid var(--primary);
+      color: var(--node-accent-text);
       padding: 6px 14px;
       border-radius: 9999px;
       font-size: 0.875rem;
@@ -177,8 +209,8 @@
       transition: border-color 0.2s, transform 0.2s;
     }
     .node-card.is-self {
-      border-color: #3b82f6;
-      background: rgba(59, 130, 246, 0.05);
+      border-color: var(--primary);
+      background: var(--node-soft);
     }
 
     .node-card-top {
@@ -197,7 +229,7 @@
     }
 
     .self-pill {
-      background: #2563eb;
+      background: var(--primary);
       color: white;
       font-size: 0.65rem;
       text-transform: uppercase;
@@ -224,6 +256,10 @@
       background: var(--danger-bg);
       color: #f87171;
     }
+    .status-indicator.isolated {
+      background: var(--warning-bg);
+      color: #fbbf24;
+    }
 
     .dot {
       width: 8px;
@@ -236,6 +272,43 @@
     }
     .dot.offline {
       background: #ef4444;
+    }
+    .dot.isolated {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+
+    .isolation-btn {
+      background: transparent;
+      border: 1px solid #f59e0b;
+      color: #fbbf24;
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .isolation-btn:hover {
+      background: rgba(245, 158, 11, 0.15);
+    }
+    .isolation-btn.reconnect {
+      border-color: #10b981;
+      color: #6ee7b7;
+    }
+    .isolation-banner {
+      display: none;
+      margin: -8px 0 20px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .isolation-banner.visible {
+      display: block;
     }
 
     .node-details {
@@ -518,12 +591,20 @@
       </div>
       <div class="header-actions">
         <div class="current-node-badge">
-          <span class="dot online"></span>
+          <span class="dot online" id="current-node-dot"></span>
           <span>Tento uzol: <strong id="lbl-current-node">...</strong></span>
         </div>
+        <button id="btn-isolation" class="isolation-btn" onclick="toggleIsolation()">
+          🔌 Izolovať uzol
+        </button>
         <a href="/docs" target="_blank" class="docs-btn">API Docs (Swagger) ↗</a>
       </div>
     </header>
+
+    <div id="isolation-banner" class="isolation-banner">
+      ⚠️ Tento uzol je sieťovo izolovaný. Lokálne API a PostgreSQL fungujú,
+      ale synchronizácia s ostatnými uzlami je pozastavená. Nové zmeny zostávajú v Outboxe.
+    </div>
 
     <!-- Stavový riadok pre uzly a databázy -->
     <section class="status-section">
@@ -639,6 +720,65 @@
   </div>
 
   <script>
+    let networkIsolated = false;
+
+    function applyNodeTheme(nodeId) {
+      document.body.classList.remove('theme-node1', 'theme-node2', 'theme-node3');
+      if (['node1', 'node2', 'node3'].includes(nodeId)) {
+        document.body.classList.add('theme-' + nodeId);
+      }
+    }
+
+    function renderIsolationState(isolated) {
+      networkIsolated = isolated;
+      const button = document.getElementById('btn-isolation');
+      const banner = document.getElementById('isolation-banner');
+      const dot = document.getElementById('current-node-dot');
+
+      button.textContent = isolated ? '🌐 Pripojiť uzol' : '🔌 Izolovať uzol';
+      button.classList.toggle('reconnect', isolated);
+      banner.classList.toggle('visible', isolated);
+      dot.className = 'dot ' + (isolated ? 'isolated' : 'online');
+    }
+
+    async function fetchSimulationStatus() {
+      try {
+        const res = await fetch('/simulation/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        applyNodeTheme(data.node_id);
+        renderIsolationState(data.network_isolated);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function toggleIsolation() {
+      const nextState = !networkIsolated;
+      try {
+        const res = await fetch('/simulation/isolation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: nextState })
+        });
+        if (!res.ok) throw new Error('Nepodarilo sa zmeniť režim uzla');
+
+        const data = await res.json();
+        renderIsolationState(data.network_isolated);
+        await fetchNodeStatuses();
+        await fetchSyncStatus();
+
+        showToast(
+          data.network_isolated
+            ? 'Uzol bol izolovaný. Lokálne zmeny sa budú ukladať do Outboxu.'
+            : 'Uzol bol znovu pripojený. Pending operácie sa odosielajú.',
+          'success'
+        );
+      } catch (err) {
+        showToast('Chyba simulácie: ' + err.message, 'error');
+      }
+    }
+
     // Quick fill helpers
     function setStationCode(val) { document.getElementById('station_code').value = val; }
     function setConnector(val) { document.getElementById('connector_type').value = val; }
@@ -660,11 +800,20 @@
         const data = await res.json();
 
         document.getElementById('lbl-current-node').textContent = data.current_node_id.toUpperCase();
+        applyNodeTheme(data.current_node_id);
+
+        const selfNode = data.nodes.find(node => node.is_self);
+        if (selfNode) {
+          renderIsolationState(selfNode.status === 'isolated');
+        }
 
         const container = document.getElementById('nodes-container');
         container.innerHTML = data.nodes.map(node => {
           const isOnline = node.status === 'online';
+          const isIsolated = node.status === 'isolated';
           const isSelf = node.is_self;
+          const statusClass = isOnline ? 'online' : (isIsolated ? 'isolated' : 'offline');
+          const statusLabel = isOnline ? 'Online' : (isIsolated ? 'Izolovaný' : 'Offline');
           return `
             <div class="node-card ${isSelf ? 'is-self' : ''}">
               <div class="node-card-top">
@@ -672,9 +821,9 @@
                   ${node.name}
                   ${isSelf ? '<span class="self-pill">Tento uzol</span>' : ''}
                 </span>
-                <span class="status-indicator ${isOnline ? 'online' : 'offline'}">
-                  <span class="dot ${isOnline ? 'online' : 'offline'}"></span>
-                  ${isOnline ? 'Online' : 'Offline'}
+                <span class="status-indicator ${statusClass}">
+                  <span class="dot ${statusClass}"></span>
+                  ${statusLabel}
                 </span>
               </div>
               <div class="node-details">
@@ -852,12 +1001,14 @@
     }
 
     // Init
+    fetchSimulationStatus();
     fetchNodeStatuses();
     fetchStations();
     fetchSyncStatus();
 
     // Auto-refresh node statuses & outbox every 5 seconds
     setInterval(() => {
+      fetchSimulationStatus();
       fetchNodeStatuses();
       fetchSyncStatus();
     }, 5000);
