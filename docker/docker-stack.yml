@@ -1,0 +1,149 @@
+version: "3.8"
+
+services:
+  node1:
+    image: ghcr.io/mackaminka/dsd-projekt-ao:latest
+    ports:
+      - "8001:8000"
+    environment:
+      NODE_ID: node1
+      NODE1_URL: http://node1:8000
+      NODE2_URL: http://node2:8000
+      NODE3_URL: http://node3:8000
+      DATABASE_URL: postgresql+psycopg://branchdesk:branchdesk_dev@node1-db:5432/branchdesk
+    networks:
+      - branchdesk-overlay
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node1
+      restart_policy:
+        condition: on-failure
+        delay: 3s
+
+  node1-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: branchdesk_dev
+    volumes:
+      - node1-db-data:/var/lib/postgresql
+    networks:
+      - branchdesk-overlay
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node1
+      restart_policy:
+        condition: on-failure
+        delay: 3s
+
+  node2:
+    image: ghcr.io/mackaminka/dsd-projekt-ao:latest
+    ports:
+      - "8002:8000"
+    environment:
+      NODE_ID: node2
+      NODE1_URL: http://node1:8000
+      NODE2_URL: http://node2:8000
+      NODE3_URL: http://node3:8000
+      DATABASE_URL: postgresql+psycopg://branchdesk:branchdesk_dev@node2-db:5432/branchdesk
+    networks:
+      - branchdesk-overlay
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node2
+      restart_policy:
+        condition: on-failure
+        delay: 3s
+
+  node2-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: branchdesk_dev
+    volumes:
+      - node2-db-data:/var/lib/postgresql
+    networks:
+      - branchdesk-overlay
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node2
+      restart_policy:
+        condition: on-failure
+        delay: 3s
+
+  node3:
+    image: ghcr.io/mackaminka/dsd-projekt-ao:latest
+    ports:
+      - "8003:8000"
+    environment:
+      NODE_ID: node3
+      NODE1_URL: http://node1:8000
+      NODE2_URL: http://node2:8000
+      NODE3_URL: http://node3:8000
+      DATABASE_URL: postgresql+psycopg://branchdesk:branchdesk_dev@node3-db:5432/branchdesk
+    networks:
+      - branchdesk-overlay
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node3
+      restart_policy:
+        condition: on-failure
+        delay: 3s
+
+  node3-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: branchdesk_dev
+    volumes:
+      - node3-db-data:/var/lib/postgresql
+    networks:
+      - branchdesk-overlay
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.branchdesk-node == node3
+      restart_policy:
+        condition: on-failure
+        delay: 3s
+
+volumes:
+  node1-db-data:
+  node2-db-data:
+  node3-db-data:
+
+networks:
+  branchdesk-overlay:
+    external: true
