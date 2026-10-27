@@ -102,29 +102,33 @@ odošlú.
 Toto je preferovaný scenár pre požiadavku „odpojenie uzla, lokálna práca
 pokračuje“.
 
-## Docker Swarm a Overlay sieť
+## Docker Swarm a multi-host režim
 
-Pre požadované multi-host nasadenie na troch VM alebo Docker hostiteľoch je
-pripravený override
-`docker/docker-compose.swarm.yml`. Na troch Swarm uzloch nastav štítky
-`branchdesk-node=node1`, `branchdesk-node=node2` a `branchdesk-node=node3`,
-aby každý uzol služby ostal na vlastnom hostiteľovi so svojím lokálnym
-persistentným volume. Docker Swarm overlay network umožní kontajnerom
-komunikovať naprieč hostiteľmi. Vytvor sieť a publikuj rovnaký image do
-registra, ktorý je dostupný všetkým Swarm uzlom:
+Pre reálne nasadenie na troch VM/Docker hostiteľoch je pripravený samostatný
+`docker/docker-stack.yml`.
 
-```powershell
-docker network create --driver overlay --attachable branchdesk-overlay
-$env:BRANCHDESK_IMAGE="ghcr.io/OWNER/branchdesk:latest"
-docker build -f docker/Dockerfile -t $env:BRANCHDESK_IMAGE .
-docker push $env:BRANCHDESK_IMAGE
-docker stack deploy -c docker/docker-compose.yml -c docker/docker-compose.swarm.yml branchdesk
+Rozdelenie je zámerne jednoduché:
+
+```text
+docker/docker-compose.yml   -> lokálny vývoj, všetko na jednom PC
+docker/docker-stack.yml     -> reálny Docker Swarm na troch hostoch
 ```
 
-`OWNER` nahraď účtom alebo organizáciou v registri. Návod na inicializáciu
-Swarmu a označenie uzlov je v
-[docs/03-development-setup.md](docs/03-development-setup.md). Swarm konfigurácia
-ani multi-host persistencia zatiaľ neboli overené na reálnom klastri.
+GitHub Actions workflow `.github/workflows/publish-image.yml` publikuje
+rovnaký aplikačný image do:
+
+```text
+ghcr.io/mackaminka/dsd-projekt-ao:latest
+```
+
+Na Swarm manageri sa po vytvorení overlay siete deploy vykoná:
+
+```bash
+docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
+```
+
+Kompletný postup pre tri VM/hosty je v
+[docs/04-multi-host-deployment.md](docs/04-multi-host-deployment.md).
 
 ## Predbežný stack
 
@@ -134,8 +138,9 @@ ani multi-host persistencia zatiaľ neboli overené na reálnom klastri.
 - Alembic
 - REST synchronizácia + aplikačný outbox
 - Docker + Docker Compose
-- neskôr Docker Swarm + overlay network
-- neskôr centralizované logovanie a CI/CD
+- Docker Swarm + overlay network
+- GitHub Actions build/push do GHCR
+- neskôr centralizované logovanie
 
 ## Spolupráca
 
