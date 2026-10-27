@@ -48,3 +48,26 @@ Dokument zachytáva rozhodnutia, ktoré významne ovplyvňujú architektúru ale
 **Dôvod:** Na projekte budú pracovať dvaja ľudia a viac AI asistentov. Všetci potrebujú rovnaký, verzovaný kontext.
 
 **Dôsledok:** Každý dokončený krok musí aktualizovať PROJECT_STATE a PROJECT_LOG.
+
+
+## D008 – PostgreSQL v Dockeri, SQLite iba pre testy/fallback
+**Rozhodnutie:** Každý produkčný Docker uzol používa vlastný PostgreSQL kontajner.
+Aplikácia pristupuje k DB cez SQLAlchemy. SQLite zostáva iba ako jednoduchý
+fallback pre priame lokálne spustenie a ako izolovaný backend automatických testov.
+
+**Dôvod:** Zadanie explicitne požaduje databázový kontajner pri každom uzle.
+SQLAlchemy umožňuje zachovať rovnakú aplikačnú logiku pre PostgreSQL aj ľahké
+SQLite testy.
+
+**Dôsledok:** Compose obsahuje šesť služieb: tri API + tri PostgreSQL DB.
+Každá DB má vlastný persistentný volume a API dostáva vlastné `DATABASE_URL`.
+
+## D009 – Business zmena a outbox v jednej transakcii
+**Rozhodnutie:** Pri lokálnom CREATE/UPDATE/DELETE sa business zmena a príslušné
+`sync_outbox` záznamy zapisujú cez rovnaké DB connection a commit.
+
+**Dôvod:** Outbox pattern má garantovať, že business zmena nemôže byť potvrdená
+bez trvalého záznamu, že sa má synchronizovať.
+
+**Dôsledok:** Ak transakcia zlyhá, neuloží sa ani doménová zmena, ani outbox.
+Po úspešnom commite je operácia bezpečne pripravená na retry.
