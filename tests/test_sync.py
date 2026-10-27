@@ -126,3 +126,58 @@ def test_sync_flush_endpoint() -> None:
     assert "delivered" in data
     assert "failed" in data
     assert "total_pending" in data
+
+
+
+def test_simulated_network_isolation_keeps_local_working_and_blocks_sync() -> None:
+    # Enter simulated network partition.
+    isolate = client.post("/simulation/isolation", json={"enabled": True})
+    assert isolate.status_code == 200
+    assert isolate.json()["network_isolated"] is True
+
+    health = client.get("/health").json()
+    assert health["network_mode"] == "isolated"
+    assert health["database"] == "ok"
+
+    # Local CRUD must continue while the node is isolated.
+    station_code = f"Offline-Local-{uuid.uuid4().hex[:6]}"
+    create = client.post(
+        "/stations",
+        json={
+            "station_code": station_code,
+            "connector_type": "CCS",
+            "status": "free",
+            "max_power_kw": 100,
+        },
+    )
+    assert create.status_code == 201
+
+    station_id = create.json()["id"]
+    assert client.get(f"/stations/{station_id}").status_code == 200
+
+    # Inbound replication is unavailable while network-isolated.
+    blocked = client.post(
+        "/sync/apply",
+        json={
+            "operation_id": str(uuid.uuid4()),
+            "origin_node": "node2",
+            "target_node": "node1",
+            "entity_type": "station",
+            "entity_code": f"Blocked-{uuid.uuid4().hex[:6]}",
+            "operation_type": "UPSERT",
+            "payload": {
+                "connector_type": "Type 2",
+                "status": "free",
+                "max_power_kw": 22,
+            },
+        },
+    )
+    assert blocked.status_code == 503
+
+    # Reconnect. The endpoint immediately attempts to flush pending outbox rows.
+    reconnect = client.post("/simulation/isolation", json={"enabled": False})
+    assert reconnect.status_code == 200
+    assert reconnect.json()["network_isolated"] is False
+    assert client.get("/health").json()["network_mode"] == "connected"
+
+    client.delete(f"/stations/{station_id}")
