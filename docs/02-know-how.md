@@ -437,3 +437,81 @@ Aktuálna konfigurácia BranchDesk preto používa:
 ```
 
 rovnako pre NODE2 a NODE3.
+
+
+## Network partition vs. pád aplikácie vs. pád DB
+
+Sú to tri rozdielne typy poruchy:
+
+### 1. Sieťová izolácia uzla – hlavný offline scenár
+API aj PostgreSQL bežia, ale uzol nekomunikuje s peer uzlami.
+
+```text
+NODE3 user -> NODE3 API -> NODE3 PostgreSQL   OK
+                    X
+              NODE1 / NODE2
+```
+
+Toto je scenár požadovaný zadaním: lokálna práca pokračuje a sync operácie
+čakajú v outboxe. Dashboard ho simuluje tlačidlom **Izolovať uzol**.
+
+### 2. Pád API kontajnera
+PostgreSQL zostáva spustený, ale web/API uzla nefunguje.
+
+```powershell
+docker compose -f docker/docker-compose.yml stop node3
+docker compose -f docker/docker-compose.yml start node3
+```
+
+Toto testuje crash aplikačnej služby. Lokálny používateľ počas pádu API
+pracovať nemôže.
+
+### 3. Pád PostgreSQL
+API kontajner môže bežať, ale jeho databáza je nedostupná.
+
+```powershell
+docker compose -f docker/docker-compose.yml stop node3-db
+docker compose -f docker/docker-compose.yml start node3-db
+```
+
+Toto testuje DB dependency a degraded health, nie offline-first schopnosť.
+
+### Celý uzol
+Ak chceš simulovať úplnú stratu hostiteľa:
+
+```powershell
+docker compose -f docker/docker-compose.yml stop node3 node3-db
+docker compose -f docker/docker-compose.yml start node3-db node3
+```
+
+## Prečo dashboard fyzicky nezastavuje Docker kontajner
+
+Aby web aplikácia mohla sama volať Docker Engine, museli by sme jej sprístupniť
+Docker socket alebo vytvoriť osobitný control-plane service. To dáva aplikácii
+veľmi silné oprávnenia nad hostiteľom a pre semestrálny demo projekt je to
+zbytočné.
+
+Navyše ak by NODE3 skutočne zastavil vlastný API kontajner, jeho dashboard by
+okamžite prestal existovať a tlačidlo „Zapnúť“ by už nemalo kde bežať.
+
+Preto UI tlačidlo simuluje sieťovú partition na aplikačnej vrstve. Skutočné
+container crash scenáre sa testujú Docker príkazmi osobitne.
+
+## Alembic migrácie
+
+Alembic je verzovací systém pre databázovú schému.
+
+Aktuálna revision:
+
+```text
+20261027_0001
+```
+
+Pri štarte Docker API sa vykoná:
+
+```bash
+alembic upgrade head
+```
+
+Až potom sa spustí Uvicorn. Budúca zmena schémy sa má realizovať novou migration
+revision, aby všetky tri PostgreSQL databázy prešli rovnakým postupom.
