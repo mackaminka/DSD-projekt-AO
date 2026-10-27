@@ -4,63 +4,61 @@
 
 Projekt rieši variant **Kontajnerizovaný distribuovaný informačný systém**.
 
-Systém bude pozostávať minimálne z troch samostatných uzlov. Každý uzol bude mať vlastnú aplikáciu, vlastnú databázu a vlastné persistentné úložisko. Všetky uzly použijú rovnaký aplikačný image a budú sa rozlišovať konfiguráciou `NODE_ID`.
+Systém pozostáva minimálne z troch samostatných uzlov. Každý uzol má vlastnú
+aplikáciu, vlastný databázový kontajner a vlastné persistentné úložisko.
+Všetky API uzly používajú rovnaký aplikačný image a rozlišujú sa konfiguráciou
+`NODE_ID`.
 
-## Pracovná doména – BranchDesk
+## Implementovaná doména – nabíjacie stanice
 
-BranchDesk je jednoduchý systém na evidenciu servisných požiadaviek medzi viacerými pobočkami.
+Aplikácia aktuálne eviduje nabíjacie stanice. Stanica obsahuje:
+- lokálne DB `id`,
+- unikátny `station_code`,
+- typ konektora,
+- stav (`free`, `charging`, `offline`, `reserved`),
+- maximálny výkon v kW.
 
-Ticket môže obsahovať:
-- UUID,
-- názov,
-- popis,
-- prioritu,
-- stav,
-- pobočku pôvodu,
-- čas vytvorenia,
-- čas poslednej zmeny.
+Doména je zámerne jednoduchá. Hlavným predmetom projektu je distribuované
+spracovanie dát, nie komplexný informačný systém nabíjacej siete.
 
-Doména má zostať zámerne jednoduchá. Hlavným predmetom projektu nie je helpdesk, ale distribuované spracovanie dát.
+## Typický distribuovaný scenár
 
-## Prečo je doména vhodná
+1. NODE1 vytvorí alebo zmení stanicu.
+2. Business zmena a outbox operácie sa zapíšu v jednej DB transakcii.
+3. Background worker odošle operácie NODE2 a NODE3.
+4. Cieľové uzly operáciu aplikujú a `operation_id` zapíšu do
+   `applied_operations`.
+5. Ak je NODE3 offline, jeho outbox operácia ostane `pending`.
+6. Worker ju opakovane skúša doručiť.
+7. Po reconnecte NODE3 operáciu prijme.
+8. Duplicitný retry je bezpečný vďaka idempotencii.
 
-Na ticketoch sa dá prirodzene demonštrovať:
-- lokálny zápis,
-- replikácia a synchronizácia,
-- výpadok uzla,
-- offline práca,
-- opätovné pripojenie,
-- retry,
-- idempotencia,
-- konfliktné zmeny,
-- eventual consistency.
+## Aktuálna lokálna architektúra
 
-## Typický scenár
-
-1. NODE1 vytvorí ticket.
-2. Ticket sa uloží do lokálnej DB NODE1.
-3. Zmena sa zapíše ako synchronizačná operácia.
-4. Worker odošle operáciu NODE2 a NODE3.
-5. Cieľové uzly operáciu aplikujú vo svojich DB.
-6. Ak je NODE3 offline, doručenie zostane uložené ako pending.
-7. Po obnovení spojenia worker operáciu odošle znova.
-8. Idempotencia zabezpečí, že opakované prijatie tej istej operácie nevytvorí duplikát.
+```text
+node1 API  -> node1-db PostgreSQL -> node1-db-data
+node2 API  -> node2-db PostgreSQL -> node2-db-data
+node3 API  -> node3-db PostgreSQL -> node3-db-data
+       \________ REST synchronizácia ________/
+```
 
 ## Roadmapa
 
-0. Git, Docker, dokumentácia a workflow.
-1. Základná FastAPI aplikácia.
-2. PostgreSQL a CRUD ticketov.
-3. Dockerizácia jedného uzla.
-4. Tri uzly lokálne cez Compose.
-5. NODE_ID a node-to-node komunikácia.
-6. Outbox a evidencia synchronizačných operácií.
-7. Automatická synchronizácia workerom.
-8. Retry a idempotencia.
-9. Offline uzol a reconnect.
-10. Riešenie konfliktov.
-11. Health checks a dashboard.
-12. Tri VM / Docker hosty.
-13. Docker Swarm a overlay network.
-14. Centralizované logovanie.
-15. CI/CD.
+- [x] Git, dokumentácia a spoločný workflow
+- [x] FastAPI aplikácia
+- [x] CRUD nabíjacích staníc
+- [x] dashboard a health panel
+- [x] tri lokálne API uzly
+- [x] aplikačný outbox
+- [x] background sync worker
+- [x] retry a idempotencia
+- [x] SQLAlchemy databázová vrstva
+- [x] PostgreSQL DB kontajner pre každý uzol
+- [ ] manuálne overenie PostgreSQL Compose runtime/persistence
+- [ ] Alembic migrácie
+- [ ] manuálne offline/reconnect testy
+- [ ] konflikt handling
+- [ ] tri VM / Docker hosty
+- [ ] reálne Swarm + overlay overenie
+- [ ] centralizované logovanie
+- [ ] CI/CD
