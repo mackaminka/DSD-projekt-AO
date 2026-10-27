@@ -84,3 +84,26 @@ pracujú so stanicami. Dokumentácia musí opisovať skutočný systém, aby ďa
 **Dôsledok:** Názov projektu BranchDesk zatiaľ nemeníme, ale všetka ďalšia
 business funkcionalita má nadväzovať na nabíjacie stanice, pokiaľ tím výslovne
 nerozhodne inak.
+
+
+## D011 – Výpadok pre demo simulujeme ako sieťovú izoláciu
+**Rozhodnutie:** Primárny offline scenár sa simuluje aplikačným fault-injection
+prepínačom. API a PostgreSQL ostanú dostupné lokálne, ale inbound/outbound
+replikácia sa pozastaví.
+
+**Dôvod:** Zadanie požaduje, aby uzol počas odpojenia od siete pokračoval v
+lokálnej práci. Zastavenie API alebo DB by túto vlastnosť nedemonštrovalo.
+
+**Dôsledok:** Dashboard má tlačidlo Izolovať/Pripojiť uzol. Skutočné Docker
+stop scenáre sa používajú osobitne na test pádu aplikácie alebo databázy.
+Docker socket sa úmyselne nemountuje do aplikácie iba kvôli demo tlačidlu.
+
+## D012 – Alembic je kanonický mechanizmus verzií DB schémy
+**Rozhodnutie:** Docker API pred štartom vykoná `alembic upgrade head`.
+Prvá revision `20261027_0001` je baseline-safe aj pre DB, ktoré už obsahujú
+tabuľky vytvorené starším `metadata.create_all()`.
+
+**Dôvod:** Schéma distribuovaných DB musí byť reprodukovateľná a verzovaná.
+
+**Dôsledok:** Budúce zmeny tabuliek sa majú robiť novou Alembic revision,
+nie ručnými ALTER príkazmi ani iba zmenou SQLAlchemy metadata.
