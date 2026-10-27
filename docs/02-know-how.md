@@ -411,3 +411,29 @@ Automatické unit/integration testy nemusia štartovať externý PostgreSQL serv
 istú SQLAlchemy databázovú vrstvu a rovnaké endpointy.
 
 Reálny PostgreSQL runtime sa overuje samostatným Docker Compose smoke testom.
+
+
+## PostgreSQL 18 a zmena PGDATA
+
+Oficiálny Docker image PostgreSQL zmenil od verzie 18 dátový layout.
+
+Pre PostgreSQL 18:
+- `PGDATA=/var/lib/postgresql/18/docker`,
+- Docker volume sa má mountovať na `/var/lib/postgresql`.
+
+Starší bežný mount:
+
+```yaml
+- db-data:/var/lib/postgresql/data
+```
+
+je určený pre PostgreSQL 17 a staršie a pri image `postgres:18-alpine` môže
+spôsobiť zlyhanie inicializácie.
+
+Aktuálna konfigurácia BranchDesk preto používa:
+
+```yaml
+- node1-db-data:/var/lib/postgresql
+```
+
+rovnako pre NODE2 a NODE3.
