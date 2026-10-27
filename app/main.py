@@ -4,15 +4,15 @@ import os
 from pathlib import Path
 import sys
 
-# Ensure project root is in sys.path so direct execution or scripts work smoothly
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import httpx
-import sqlite3
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.api.health import router as health_router
 from app.db import get_db_connection, init_db
@@ -29,7 +29,7 @@ DASHBOARD_HTML_PATH = PROJECT_ROOT / "app" / "templates" / "dashboard.html"
 
 
 async def sync_background_worker() -> None:
-    """Background task that periodically flushes pending outbox operations to online peers."""
+    """Periodically flush pending outbox operations to online peers."""
     while True:
         try:
             await flush_outbox()
@@ -40,7 +40,9 @@ async def sync_background_worker() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    # Compose waits for a healthy DB, while this retry also protects Swarm
+    # deployments where service startup ordering is not guaranteed.
+    init_db(max_attempts=30, retry_delay_seconds=1.0)
     worker_task = asyncio.create_task(sync_background_worker())
     yield
     worker_task.cancel()
@@ -48,7 +50,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BranchDesk",
-    version="0.1.0",
+    version="0.2.0",
     description="Distributed system for the DSD semester project.",
     lifespan=lifespan,
 )
@@ -58,10 +60,11 @@ app.include_router(health_router)
 
 @app.get("/", tags=["system"])
 def root(request: Request):
-    """Basic endpoint proving that the API process is reachable."""
+    """Redirect browsers to dashboard; API clients receive JSON metadata."""
     accept = request.headers.get("accept", "")
     if "text/html" in accept and "application/json" not in accept:
         return RedirectResponse(url="/dashboard")
+
     return {
         "service": "BranchDesk",
         "message": "BranchDesk API is running.",
@@ -72,19 +75,21 @@ def root(request: Request):
 
 @app.get("/dashboard", response_class=HTMLResponse, tags=["ui"])
 def dashboard() -> HTMLResponse:
-    """Serve the user-friendly charging stations and cluster health dashboard."""
+    """Serve the charging-station and cluster-health dashboard."""
     if DASHBOARD_HTML_PATH.exists():
-        content = DASHBOARD_HTML_PATH.read_text(encoding="utf-8")
-        return HTMLResponse(content=content)
-    return HTMLResponse(content="<h1>Dashboard file not found.</h1>", status_code=500)
+        return HTMLResponse(
+            content=DASHBOARD_HTML_PATH.read_text(encoding="utf-8")
+        )
+    return HTMLResponse(
+        content="<h1>Dashboard file not found.</h1>",
+        status_code=500,
+    )
 
 
 @app.get("/nodes/status", tags=["system"])
 async def get_nodes_status() -> dict:
-    """Return runtime and database status for all 3 cluster nodes."""
+    """Return runtime and database status for all three nodes."""
     current_node = os.getenv("NODE_ID", "node1")
-
-    # Pre-configured node definitions for local / docker cluster
     default_nodes = [
         {
             "id": "node1",
@@ -103,15 +108,14 @@ async def get_nodes_status() -> dict:
         },
     ]
 
-    # Test local database connectivity
     db_ok = False
     station_count = 0
     try:
         init_db()
         with get_db_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT COUNT(*) FROM charging_stations")
-            station_count = cursor.fetchone()[0]
+            station_count = conn.execute(
+                text("SELECT COUNT(*) FROM charging_stations")
+            ).scalar_one()
             db_ok = True
     except Exception:
         db_ok = False
@@ -120,6 +124,7 @@ async def get_nodes_status() -> dict:
     async with httpx.AsyncClient(timeout=0.6) as client:
         for node in default_nodes:
             is_self = node["id"] == current_node
+
             if is_self:
                 results.append(
                     {
@@ -137,83 +142,103 @@ async def get_nodes_status() -> dict:
                         ),
                     }
                 )
-            else:
-                try:
-                    res = await client.get(f"{node['url']}/health")
-                    if res.status_code == 200:
-                        data = res.json()
-                        results.append(
-                            {
-                                "id": node["id"],
-                                "name": node["name"],
-                                "url": node["url"],
-                                "status": "online",
-                                "db_status": "online",
-                                "station_count": None,
-                                "is_self": False,
-                                "message": f"Dostupný ({data.get('node_id', 'ok')})",
-                            }
-                        )
-                    else:
-                        results.append(
-                            {
-                                "id": node["id"],
-                                "name": node["name"],
-                                "url": node["url"],
-                                "status": "error",
-                                "db_status": "unknown",
-                                "station_count": None,
-                                "is_self": False,
-                                "message": f"HTTP {res.status_code}",
-                            }
-                        )
-                except Exception:
+                continue
+
+            try:
+                response = await client.get(f"{node['url']}/health")
+                if response.status_code == 200:
+                    data = response.json()
                     results.append(
                         {
                             "id": node["id"],
                             "name": node["name"],
                             "url": node["url"],
-                            "status": "offline",
-                            "db_status": "offline",
+                            "status": "online",
+                            "db_status": (
+                                "online"
+                                if data.get("database") == "ok"
+                                else data.get("database", "unknown")
+                            ),
                             "station_count": None,
                             "is_self": False,
-                            "message": "Offline (nebeží)",
+                            "message": f"Dostupný ({data.get('node_id', 'ok')})",
                         }
                     )
+                else:
+                    results.append(
+                        {
+                            "id": node["id"],
+                            "name": node["name"],
+                            "url": node["url"],
+                            "status": "error",
+                            "db_status": "unknown",
+                            "station_count": None,
+                            "is_self": False,
+                            "message": f"HTTP {response.status_code}",
+                        }
+                    )
+            except Exception:
+                results.append(
+                    {
+                        "id": node["id"],
+                        "name": node["name"],
+                        "url": node["url"],
+                        "status": "offline",
+                        "db_status": "offline",
+                        "station_count": None,
+                        "is_self": False,
+                        "message": "Offline (nebeží)",
+                    }
+                )
 
     return {"current_node_id": current_node, "nodes": results}
 
 
 @app.get("/stations", response_model=list[StationResponse], tags=["stations"])
 def get_stations() -> list[dict]:
-    """Return all charging stations from the database."""
+    """Return all charging stations from the local node database."""
     init_db()
     with get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, station_code, connector_type, status, max_power_kw FROM charging_stations"
-        )
-        rows = cursor.fetchall()
-        return [dict(row) for row in rows]
+        rows = conn.execute(
+            text(
+                """
+                SELECT id, station_code, connector_type, status, max_power_kw
+                FROM charging_stations
+                ORDER BY id
+                """
+            )
+        ).mappings().all()
+
+    return [dict(row) for row in rows]
 
 
-@app.get("/stations/{station_id}", response_model=StationResponse, tags=["stations"])
+@app.get(
+    "/stations/{station_id}",
+    response_model=StationResponse,
+    tags=["stations"],
+)
 def get_station(station_id: int) -> dict:
     """Return a single charging station by ID."""
     init_db()
     with get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, station_code, connector_type, status, max_power_kw FROM charging_stations WHERE id = ?",
-            (station_id,),
+        row = conn.execute(
+            text(
+                """
+                SELECT id, station_code, connector_type, status, max_power_kw
+                FROM charging_stations
+                WHERE id = :station_id
+                """
+            ),
+            {"station_id": station_id},
+        ).mappings().first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Station with ID {station_id} not found",
         )
-        row = cursor.fetchone()
-        if not row:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Station with ID {station_id} not found",
-            )
-        return dict(row)
+
+    return dict(row)
 
 
 @app.post(
@@ -222,53 +247,62 @@ def get_station(station_id: int) -> dict:
     status_code=status.HTTP_201_CREATED,
     tags=["stations"],
 )
-def create_station(station: StationCreate, background_tasks: BackgroundTasks) -> dict:
-    """Create a new charging station."""
+def create_station(
+    station: StationCreate,
+    background_tasks: BackgroundTasks,
+) -> dict:
+    """Create a station and its outbox entries in one DB transaction."""
     init_db()
-    with get_db_connection() as conn:
-        cursor = conn.cursor()
-        try:
-            cursor.execute(
-                """
-                INSERT INTO charging_stations (station_code, connector_type, status, max_power_kw)
-                VALUES (?, ?, ?, ?)
-                """,
-                (
-                    station.station_code,
-                    station.connector_type,
-                    station.status,
-                    station.max_power_kw,
+
+    try:
+        with get_db_connection() as conn:
+            new_id = conn.execute(
+                text(
+                    """
+                    INSERT INTO charging_stations (
+                        station_code, connector_type, status, max_power_kw
+                    )
+                    VALUES (
+                        :station_code, :connector_type, :status, :max_power_kw
+                    )
+                    RETURNING id
+                    """
                 ),
+                station.model_dump(),
+            ).scalar_one()
+
+            record_outbox_operation(
+                origin_node=os.getenv("NODE_ID", "node1"),
+                entity_code=station.station_code,
+                operation_type="UPSERT",
+                payload={
+                    "connector_type": station.connector_type,
+                    "status": station.status,
+                    "max_power_kw": station.max_power_kw,
+                },
+                connection=conn,
             )
-        except sqlite3.IntegrityError:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Station with code '{station.station_code}' already exists.",
-            )
-        new_id = cursor.lastrowid
-        conn.commit()
 
-        cursor.execute(
-            "SELECT id, station_code, connector_type, status, max_power_kw FROM charging_stations WHERE id = ?",
-            (new_id,),
+            conn.commit()
+
+            row = conn.execute(
+                text(
+                    """
+                    SELECT id, station_code, connector_type, status, max_power_kw
+                    FROM charging_stations
+                    WHERE id = :station_id
+                    """
+                ),
+                {"station_id": new_id},
+            ).mappings().first()
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Station with code '{station.station_code}' already exists.",
         )
-        row = cursor.fetchone()
 
-        # Record change into durable Outbox for replication to peer nodes
-        current_node = os.getenv("NODE_ID", "node1")
-        record_outbox_operation(
-            origin_node=current_node,
-            entity_code=station.station_code,
-            operation_type="UPSERT",
-            payload={
-                "connector_type": station.connector_type,
-                "status": station.status,
-                "max_power_kw": station.max_power_kw,
-            },
-        )
-        background_tasks.add_task(flush_outbox)
-
-        return dict(row)
+    background_tasks.add_task(flush_outbox)
+    return dict(row)
 
 
 @app.patch(
@@ -281,47 +315,57 @@ def update_station_status(
     update: StationStatusUpdate,
     background_tasks: BackgroundTasks,
 ) -> dict:
-    """Update status of an existing charging station (e.g. free, charging, offline)."""
+    """Update station status and persist the outbox atomically."""
     init_db()
+
     with get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id FROM charging_stations WHERE id = ?",
-            (station_id,),
-        )
-        if not cursor.fetchone():
+        row = conn.execute(
+            text(
+                """
+                SELECT id, station_code, connector_type, status, max_power_kw
+                FROM charging_stations
+                WHERE id = :station_id
+                """
+            ),
+            {"station_id": station_id},
+        ).mappings().first()
+
+        if not row:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Station with ID {station_id} not found",
             )
 
-        cursor.execute(
-            "UPDATE charging_stations SET status = ? WHERE id = ?",
-            (update.status, station_id),
+        conn.execute(
+            text(
+                """
+                UPDATE charging_stations
+                SET status = :status
+                WHERE id = :station_id
+                """
+            ),
+            {"status": update.status, "station_id": station_id},
         )
-        conn.commit()
 
-        cursor.execute(
-            "SELECT id, station_code, connector_type, status, max_power_kw FROM charging_stations WHERE id = ?",
-            (station_id,),
-        )
-        row = cursor.fetchone()
+        updated = dict(row)
+        updated["status"] = update.status
 
-        # Record change into durable Outbox for replication to peer nodes
-        current_node = os.getenv("NODE_ID", "node1")
         record_outbox_operation(
-            origin_node=current_node,
-            entity_code=row["station_code"],
+            origin_node=os.getenv("NODE_ID", "node1"),
+            entity_code=updated["station_code"],
             operation_type="UPSERT",
             payload={
-                "connector_type": row["connector_type"],
-                "status": row["status"],
-                "max_power_kw": row["max_power_kw"],
+                "connector_type": updated["connector_type"],
+                "status": updated["status"],
+                "max_power_kw": updated["max_power_kw"],
             },
+            connection=conn,
         )
-        background_tasks.add_task(flush_outbox)
 
-        return dict(row)
+        conn.commit()
+
+    background_tasks.add_task(flush_outbox)
+    return updated
 
 
 @app.delete("/stations/{station_id}", tags=["stations"])
@@ -329,62 +373,78 @@ def delete_station(
     station_id: int,
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
-    """Delete a charging station by ID."""
+    """Delete a station and persist the replication event atomically."""
     init_db()
+
     with get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT station_code FROM charging_stations WHERE id = ?",
-            (station_id,),
-        )
-        row = cursor.fetchone()
-        if not row:
+        station_code = conn.execute(
+            text(
+                """
+                SELECT station_code
+                FROM charging_stations
+                WHERE id = :station_id
+                """
+            ),
+            {"station_id": station_id},
+        ).scalar_one_or_none()
+
+        if station_code is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Station with ID {station_id} not found",
             )
-        station_code = row["station_code"]
 
-        cursor.execute(
-            "DELETE FROM charging_stations WHERE id = ?",
-            (station_id,),
+        conn.execute(
+            text(
+                """
+                DELETE FROM charging_stations
+                WHERE id = :station_id
+                """
+            ),
+            {"station_id": station_id},
         )
-        conn.commit()
 
-        # Record deletion into durable Outbox for replication to peer nodes
-        current_node = os.getenv("NODE_ID", "node1")
         record_outbox_operation(
-            origin_node=current_node,
+            origin_node=os.getenv("NODE_ID", "node1"),
             entity_code=station_code,
             operation_type="DELETE",
             payload={},
+            connection=conn,
         )
-        background_tasks.add_task(flush_outbox)
 
-        return {"message": f"Station with ID {station_id} was successfully deleted."}
+        conn.commit()
+
+    background_tasks.add_task(flush_outbox)
+    return {
+        "message": f"Station with ID {station_id} was successfully deleted."
+    }
 
 
-# --- Synchronization & Outbox Endpoints ---
-
-
-@app.post("/sync/apply", response_model=SyncApplyResponse, tags=["sync"])
+@app.post(
+    "/sync/apply",
+    response_model=SyncApplyResponse,
+    tags=["sync"],
+)
 def sync_apply(op: SyncOperationPayload) -> dict:
-    """Idempotently apply a replication operation received from another node."""
+    """Idempotently apply a replication operation from another node."""
     init_db()
     return apply_incoming_sync(op)
 
 
 @app.post("/sync/flush", tags=["sync"])
 async def sync_flush() -> dict:
-    """Manually trigger flush of pending outbox operations to online peer nodes."""
+    """Manually trigger delivery of pending outbox operations."""
     return await flush_outbox()
 
 
-@app.get("/sync/status", response_model=SyncStatusResponse, tags=["sync"])
+@app.get(
+    "/sync/status",
+    response_model=SyncStatusResponse,
+    tags=["sync"],
+)
 def sync_status() -> dict:
-    """Get current outbox and idempotency statistics."""
-    current_node = os.getenv("NODE_ID", "node1")
-    return get_sync_status(current_node)
+    """Return outbox and idempotency statistics."""
+    return get_sync_status(os.getenv("NODE_ID", "node1"))
 
 
 if __name__ == "__main__":
