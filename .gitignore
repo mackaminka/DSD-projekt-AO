@@ -45,3 +45,6 @@ postgres-data/
 # Local Docker overrides
 compose.override.yaml
 docker-compose.override.yml
+
+# Per-host multi-node runtime config
+docker/node.env
