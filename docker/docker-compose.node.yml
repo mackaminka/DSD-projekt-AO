@@ -1,0 +1,44 @@
+services:
+  branchdesk:
+    image: ${BRANCHDESK_IMAGE:-ghcr.io/mackaminka/dsd-projekt-ao:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "${NODE_PORT:-8000}:8000"
+    environment:
+      NODE_ID: ${NODE_ID:?NODE_ID must be set}
+      NODE1_URL: ${NODE1_URL:?NODE1_URL must be set}
+      NODE2_URL: ${NODE2_URL:?NODE2_URL must be set}
+      NODE3_URL: ${NODE3_URL:?NODE3_URL must be set}
+      DATABASE_URL: postgresql+psycopg://branchdesk:${POSTGRES_PASSWORD:-branchdesk_dev}@db:5432/branchdesk
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - branchdesk-node
+
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: branchdesk
+      POSTGRES_USER: branchdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-branchdesk_dev}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U branchdesk -d branchdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - branchdesk-node
+
+volumes:
+  db-data:
+
+networks:
+  branchdesk-node:
