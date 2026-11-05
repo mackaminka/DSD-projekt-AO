@@ -102,32 +102,32 @@ odošlú.
 Toto je preferovaný scenár pre požiadavku „odpojenie uzla, lokálna práca
 pokračuje“.
 
-## Docker Swarm a multi-host režim
+## Reálny multi-host režim
 
-Pre reálne nasadenie na troch VM/Docker hostiteľoch je pripravený samostatný
-`docker/docker-stack.yml`.
-
-Rozdelenie je zámerne jednoduché:
+Kanonický školský multi-host setup používa tri autonómne Docker hosty:
 
 ```text
-docker/docker-compose.yml   -> lokálny vývoj, všetko na jednom PC
-docker/docker-stack.yml     -> reálny Docker Swarm na troch hostoch
+NODE1 = Ubuntu Hyper-V VM + Docker Engine
+NODE2 = notebook A + Docker Desktop
+NODE3 = notebook B + Docker Desktop
+sieť  = Tailscale
 ```
 
-GitHub Actions workflow `.github/workflows/publish-image.yml` publikuje
-rovnaký aplikačný image do:
+Na každom hoste sa spúšťa iba jeho API + PostgreSQL pár cez:
 
 ```text
-ghcr.io/mackaminka/dsd-projekt-ao:latest
+docker/docker-compose.node.yml
 ```
 
-Na Swarm manageri sa po vytvorení overlay siete deploy vykoná:
+Konkrétne `NODE_ID` a peer URL sa nastavujú v lokálnom
+`docker/node.env`, vytvorenom podľa `docker/node.env.example`.
+Peer URL používajú stabilné Tailscale IP adresy hostov a port 8000.
 
-```bash
-docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
-```
+Tento režim nepotrebuje Docker Swarm, pretože BranchDesk synchronizuje dáta
+na aplikačnej vrstve cez REST + durable outbox. `docker/docker-stack.yml`
+ostáva iba ako voliteľný experimentálny Swarm variant.
 
-Kompletný postup pre tri VM/hosty je v
+Kompletný postup je v
 [docs/04-multi-host-deployment.md](docs/04-multi-host-deployment.md).
 
 ## Predbežný stack
@@ -138,7 +138,8 @@ Kompletný postup pre tri VM/hosty je v
 - Alembic
 - REST synchronizácia + aplikačný outbox
 - Docker + Docker Compose
-- Docker Swarm + overlay network
+- Docker Compose multi-host deployment + Tailscale
+- voliteľne Docker Swarm + overlay network
 - GitHub Actions build/push do GHCR
 - neskôr centralizované logovanie
 
@@ -171,5 +172,6 @@ Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom push
 - `docs/01-architecture.md` – architektúra
 - `docs/02-know-how.md` – technický cheat-sheet
 - `docs/03-development-setup.md` – lokálny setup
+- `docs/04-multi-host-deployment.md` – reálny multi-host Compose + Tailscale
 - `docs/PROJECT_LOG.md` – chronologická história
 - `docs/DECISIONS.md` – architektonické rozhodnutia
