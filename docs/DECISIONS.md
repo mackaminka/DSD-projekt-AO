@@ -156,3 +156,19 @@ WSL2 iba kvôli Swarmu by zbytočne komplikovalo školský lab.
 deployment variant, nie ako kanonická cesta. `docs/04-multi-host-deployment.md`
 opisuje Compose + Tailscale setup. Staré Hamachi/WSL Swarm runbooky boli
 odstránené.
+
+
+## D016 – Finálny deployment vyžaduje tri VM v Docker Swarme
+**Rozhodnutie:** D015 je pre finálny školský deployment prekonané. Po opätovnom
+overení požiadaviek zadania používame tri samostatné Ubuntu VM/Docker hosty v
+jednom Docker Swarm clustri. NODE2 a NODE3 vzniknú ako Hyper-V kópie NODE1
+golden image. Sieť medzi VM bude Tailscale priamo v Ubuntu.
+
+**Dôvod:** Zadanie vyžaduje multi-host VM deployment a Docker Swarm. Docker
+Desktop na Windowse nevedel použiť host Hamachi IP ako vlastnú Swarm
+advertise/data adresu. Tri Linux VM odstránia túto vrstvu nejednoznačnosti.
+
+**Dôsledok:** `docker/docker-stack.yml` je opäť kanonický finálny deployment.
+`docker/docker-compose.node.yml` ostáva iba pomocný standalone variant.
+Dashboard sa používa cez publikované Swarm porty; VM sa bežne spravujú cez SSH,
+nie cez Hyper-V konzolu.
