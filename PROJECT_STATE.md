@@ -13,9 +13,9 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.4.0 – pripravené multi-host Swarm nasadenie + GHCR image workflow**
+**0.5.0 – multi-host Compose + Tailscale deployment pripravený**
 
-Aktualizované: **2026-10-27**
+Aktualizované: **2026-11-05**
 
 ## Aktuálny cieľ projektu
 
@@ -90,13 +90,15 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [ ] offline node + reconnect manuálne overené na reálnom Compose
 - [ ] conflict handling
 - [x] health/dashboard panel
-- [ ] tri VM / Docker hosty – požiadavka pre plné hodnotenie
-- [x] dva fyzické notebooky pripojené do rovnakej Hamachi siete
-- [x] Hamachi + Linux VM Swarm lab runbook
-- [x] dedikovaný `docker/docker-stack.yml` pre multi-host Swarm
-- [x] placement constraints + externá overlay network
+- [x] NODE1 Ubuntu VM pripravená s Docker Engine
+- [x] Docker Desktop pripravený na Windows notebooku
+- [x] generic single-node Compose pre reálny multi-host deployment
+- [ ] Tailscale pripojený na NODE1/NODE2/NODE3
+- [ ] NODE2 spustený na notebooku A
+- [ ] NODE3 spustený na notebooku B
+- [ ] reálna REST synchronizácia medzi tromi hostmi overená
+- [x] dedikovaný `docker/docker-stack.yml` ponechaný ako voliteľný Swarm experiment
 - [x] GitHub Actions workflow na publikovanie image do GHCR
-- [ ] nasadenie a overenie Docker Swarm + overlay network na troch hostiteľoch
 - [ ] centralizované logovanie
 - [x] CI: automatický Docker build/push workflow do GHCR
 - [ ] CD: automatický deploy na Swarm
@@ -106,8 +108,11 @@ samostatný PostgreSQL kontajner. Produkčný Docker runtime používa PostgreSQ
 SQLite ostáva iba ako jednoduchý fallback pri priamom lokálnom spustení bez
 DATABASE_URL a ako izolovaný backend automatických testov.
 
-Lokálna Compose konfigurácia je základná simulácia. Plné multi-host overenie
-stále vyžaduje tri VM alebo samostatné Docker hosty v jednom Swarm clustri.
+Lokálna 6-service Compose konfigurácia je základná simulácia na jednom PC.
+Reálny multi-host režim teraz používa tri autonómne Docker hosty: NODE1 Ubuntu
+VM + NODE2/NODE3 Docker Desktop na dvoch notebookoch. Hosty sa prepájajú cez
+Tailscale a každý spúšťa vlastný API + PostgreSQL pár cez
+`docker/docker-compose.node.yml`.
 
 ---
 
@@ -342,62 +347,57 @@ docker compose -f docker/docker-compose.yml down
 - `GET /health` vrátil `status=ok`, `service=branchdesk`, `node_id=node1`.
 - `GET /docs` vrátil HTTP `200 OK` a Swagger HTML.
 
-### Docker Swarm – Overlay network
+### Reálny multi-host Compose + Tailscale
 
-Overlay sieť a Swarm placement konfigurácia sú v
-`docker/docker-compose.swarm.yml`. Priprav cluster, označ hosty štítkom
-`branchdesk-node=node1|node2|node3`, vytvor overlay sieť, nastav
-`BRANCHDESK_IMAGE` na image v registri dostupnom všetkým hostom a nasaď:
+Kanonický multi-host režim nepoužíva Swarm. Každý fyzický/virtuálny host
+spúšťa iba jeden BranchDesk API + vlastný PostgreSQL cez:
 
-```powershell
-docker stack deploy -c docker/docker-compose.yml -c docker/docker-compose.swarm.yml branchdesk
+```text
+docker/docker-compose.node.yml
+docker/node.env.example
 ```
 
-Compose/Swarm YAML validácia je potrebná ešte pred nasadením. Samotný multi-host
-beh a prežitie výpadku hostiteľa zatiaľ neboli človekom overené. PostgreSQL
-volumes sú lokálne pre hostiteľa; placement constraints držia API a jeho DB na
-rovnakom označenom Swarm hoste, ale neposkytujú zálohovanie.
+Topológia:
 
-Overenie v AI nástrojovom prostredí: `docker compose config --quiet` aj zlúčený
-`docker stack config` prešli; `python -m pytest -q` skončilo výsledkom
-`14 passed, 1 warning`. Kontajnery ani multi-host Swarm stack neboli spustené.
-Spustenie na počítačoch členov tímu zatiaľ nie je potvrdené.
+```text
+NODE1 = Ubuntu Hyper-V VM + Docker Engine
+NODE2 = Windows notebook A + Docker Desktop
+NODE3 = Windows notebook B + Docker Desktop
+network = Tailscale
+```
+
+Všetky API služby publikujú port 8000 na svojom hoste. Peer URL smerujú na
+stabilné Tailscale IP adresy hostov. Kompletný runbook je v
+`docs/04-multi-host-deployment.md`.
+
+`docker/docker-stack.yml` ostáva iba ako voliteľný experimentálny Swarm
+variant.
+
 
 ---
 
 ## Predpokladaný ďalší postup práce
 
-**Priorita sa teraz presúva na reálny multi-host deployment.**
+**Priorita: prvý reálny multi-host Compose + Tailscale deployment.**
 
-Aplikačný kód už nie je hlavná prekážka. Najbližší checkpoint je vytvoriť tri
-samostatné Docker hosty a prvýkrát nasadiť `docker/docker-stack.yml`.
+1. nainštalovať Tailscale na oba Windows notebooky,
+2. nainštalovať Tailscale na existujúcu NODE1 Ubuntu VM,
+3. prihlásiť všetky tri hosty do rovnakého tailnetu,
+4. zapísať tri Tailscale IPv4 adresy,
+5. overiť `tailscale ping` medzi všetkými hostmi,
+6. na všetkých hostoch spraviť `git pull` a overiť rovnaký commit,
+7. vytvoriť lokálny `docker/node.env` podľa example,
+8. spustiť NODE1/NODE2/NODE3 cez `docker/docker-compose.node.yml`,
+9. overiť `/health` medzi hostmi cez Tailscale,
+10. overiť NODE1 -> NODE2/NODE3 replikáciu,
+11. overiť NODE3 isolation -> pending outbox -> reconnect -> convergence,
+12. potvrdiť persistence po Compose down/up.
 
-Odporúčaný postup:
+Swarm sa momentálne nepoužíva ako kanonický deployment. Ostáva voliteľný
+experiment až po úspešnom multi-host Compose deme.
 
-1. lokálny checkpoint je potvrdený: `16 passed`, Compose healthy, Alembic head,
-2. v GitHub Actions overiť workflow **Test and publish BranchDesk Docker image**,
-3. overiť, že existuje image
-   `ghcr.io/mackaminka/dsd-projekt-ao:latest`,
-4. podľa `docs/05-hamachi-swarm-lab.md` pripraviť tri Linux VM/Docker hosty,
-5. Hamachi pripojiť priamo v každej VM a overiť VM-to-VM ping,
-6. až potom inicializovať Swarm cez Hamachi IP adresy,
-5. NODE1 inicializovať ako Swarm manager,
-6. NODE2 a NODE3 joinúť ako workers,
-7. otvoriť/overiť Swarm porty 2377/tcp, 7946/tcp+udp, 4789/udp,
-8. pridať `branchdesk-node=node1|node2|node3` labels,
-9. vytvoriť `branchdesk-overlay`,
-10. deploynúť `docker/docker-stack.yml`,
-11. overiť 6 services = `1/1`,
-12. overiť CRUD + sync cez overlay medzi fyzicky oddelenými hostmi,
-13. fyzicky vypnúť NODE3 host/VM a overiť správanie NODE1/NODE2,
-14. po návrate NODE3 overiť jeho lokálne dáta a convergence.
+Kompletný runbook: `docs/04-multi-host-deployment.md`.
 
-Kompletný runbook je v `docs/04-multi-host-deployment.md`.
-
-Až po prvom úspešnom multi-host deployi riešiť:
-- conflict handling,
-- centralizované logovanie,
-- prípadne automatický CD deploy.
 
 ---
 
@@ -407,7 +407,6 @@ Až po prvom úspešnom multi-host deployi riešiť:
 - Last Write Wins vs. logické hodiny / iný mechanizmus,
 - presná štruktúra sync payloadu,
 - finálna podoba dashboardu,
-- spôsob multi-host nasadenia.
 
 ---
 
@@ -476,28 +475,27 @@ Tento incident je uzavretý; poznámka ostáva ako vysvetlenie rozdielu PostgreS
 
 ### Multi-host deployment readiness
 
-Repo teraz rozlišuje dva deployment režimy:
+Aktuálna kanonická topológia:
 
 ```text
-docker/docker-compose.yml
-  = lokálna simulácia na jednom Docker hoste
-
-docker/docker-stack.yml
-  = reálne multi-host Docker Swarm nasadenie
+NODE1 = Ubuntu Hyper-V VM + Docker Engine
+NODE2 = Windows notebook A + Docker Desktop
+NODE3 = Windows notebook B + Docker Desktop
+network = Tailscale
+deployment = independent Docker Compose per host
 ```
 
-Aplikačný image sa má publikovať cez GitHub Actions do:
+Repo obsahuje `docker/docker-compose.node.yml` a
+`docker/node.env.example`. Každý host má vlastný PostgreSQL volume a API
+publikované na porte 8000.
 
-```text
-ghcr.io/mackaminka/dsd-projekt-ao:latest
-```
+Aktuálny checkpoint:
+- NODE1 Ubuntu VM + Docker Engine je pripravená,
+- Docker Desktop na notebooku je pripravený,
+- Hamachi Swarm experiment bol ukončený; Docker Desktop neprijal Windows
+  Hamachi IP ako vlastnú Swarm advertise/data adresu,
+- ďalší krok je nainštalovať Tailscale na tri hosty a prvýkrát spustiť
+  independent Compose node na každom z nich,
+- reálna multi-host synchronizácia ešte nie je potvrdená.
 
-Multi-host stack neobsahuje `build:`, pretože `docker stack deploy` image
-na worker hostoch nestavia. Všetky hosty používajú rovnaký image z registry.
-
-Aktuálny neoverený checkpoint:
-- GitHub Actions workflow ešte treba potvrdiť úspešným runom,
-- dva Windows notebooky sú už v jednej Hamachi sieti,
-- ešte treba vytvoriť tri samostatné Linux VM/Docker Engines,
-- Hamachi treba dostať priamo do VM a overiť VM-to-VM konektivitu,
-- overlay komunikácia medzi rôznymi hostmi ešte nie je potvrdená.
+Swarm stack a GHCR workflow zostávajú v repozitári ako voliteľné rozšírenia.
