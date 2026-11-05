@@ -496,3 +496,38 @@ Swarm overlay sieť nie je nutná pre distribuované správanie aplikácie.
 Nainštalovať Tailscale na NODE1 VM a oba Windows notebooky, získať tri
 Tailscale IP adresy, overiť vzájomnú konektivitu a spustiť prvý independent
 Compose node na každom hoste.
+
+
+---
+
+## 2026-11-05 – Návrat na 3 VM + Docker Swarm
+
+### Upresnenie požiadavky
+Po opätovnom prečítaní zadania bolo potvrdené, že finálny multi-host variant
+má používať samostatné VM a Docker Swarm.
+
+### Praktické rozhodnutie
+- NODE1 = existujúca Ubuntu VM,
+- NODE2 = Hyper-V kópia NODE1,
+- NODE3 = Hyper-V kópia NODE1,
+- NODE1 bude Swarm manager,
+- NODE2/NODE3 workers,
+- VM sieť = Tailscale priamo v Ubuntu,
+- finálny deployment = `docker/docker-stack.yml`.
+
+### Golden image
+Existujúca NODE1 sa použije ako golden image. Hyper-V export/import sa pri
+NODE2/NODE3 vykoná voľbou **Copy the virtual machine**, ktorá vytvorí nový VM
+ID. Po prvom boote klonu treba zmeniť Linux hostname a regenerovať machine-id
+a SSH host keys.
+
+### UI a administrácia
+Hyper-V konzola nie je primárny pracovný interface. VM sa bežne spravujú cez
+SSH z Windows PowerShellu. BranchDesk dashboardy ostávajú webové a po Swarm
+deployi sú dostupné cez publikované porty 8001/8002/8003. Swarm routing mesh
+umožňuje pristupovať k publikovanému portu cez ľubovoľný Swarm node.
+
+### Najbližší checkpoint
+Vypnúť/exportovať NODE1, vytvoriť NODE2/NODE3 ako kópie, zmeniť ich identity,
+nainštalovať Tailscale na všetky tri VM a overiť tri unikátne IP pred
+`docker swarm init`.
