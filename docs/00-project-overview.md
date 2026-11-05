@@ -58,9 +58,12 @@ node3 API  -> node3-db PostgreSQL -> node3-db-data
 - [ ] Alembic migrácie
 - [ ] manuálne offline/reconnect testy
 - [ ] konflikt handling
-- [x] Swarm stack pripravený pre tri VM / Docker hosty
+- [x] generic single-node Compose pripravený pre reálny multi-host deployment
 - [x] CI test + GHCR image publish workflow
-- [ ] tri reálne VM / Docker hosty pripravené
-- [ ] reálne Swarm + overlay overenie
+- [x] NODE1 Ubuntu VM + Docker Engine pripravený
+- [ ] NODE2 Docker Desktop host pripravený cez Tailscale
+- [ ] NODE3 Docker Desktop host pripravený cez Tailscale
+- [ ] reálna multi-host REST synchronizácia overená
+- [x] Swarm stack ponechaný ako voliteľný experiment
 - [ ] centralizované logovanie
 - [ ] automatický CD deploy
