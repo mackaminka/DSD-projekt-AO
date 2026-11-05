@@ -104,28 +104,29 @@ pokračuje“.
 
 ## Reálny multi-host režim
 
-Kanonický školský multi-host setup používa tri autonómne Docker hosty:
+Finálny školský multi-host deployment používa tri Ubuntu VM v Docker Swarme:
 
 ```text
-NODE1 = Ubuntu Hyper-V VM + Docker Engine
-NODE2 = notebook A + Docker Desktop
-NODE3 = notebook B + Docker Desktop
-sieť  = Tailscale
+NODE1 = branchdesk-node1 VM (Swarm manager)
+NODE2 = branchdesk-node2 VM (worker)
+NODE3 = branchdesk-node3 VM (worker)
 ```
 
-Na každom hoste sa spúšťa iba jeho API + PostgreSQL pár cez:
+NODE2 a NODE3 môžu vzniknúť ako Hyper-V kópie existujúcej NODE1 VM. Pri importe
+treba zvoliť **Copy the virtual machine (create a new unique ID)** a po prvom
+boote klonu zmeniť hostname a regenerovať Linux/SSH identitu.
+
+Sieť medzi VM bude riešená cez Tailscale priamo v Ubuntu VM. Docker Swarm
+použije Tailscale IP pre `--advertise-addr` a `--data-path-addr`.
+
+Finálny stack:
 
 ```text
-docker/docker-compose.node.yml
+docker/docker-stack.yml
 ```
 
-Konkrétne `NODE_ID` a peer URL sa nastavujú v lokálnom
-`docker/node.env`, vytvorenom podľa `docker/node.env.example`.
-Peer URL používajú stabilné Tailscale IP adresy hostov a port 8000.
-
-Tento režim nepotrebuje Docker Swarm, pretože BranchDesk synchronizuje dáta
-na aplikačnej vrstve cez REST + durable outbox. `docker/docker-stack.yml`
-ostáva iba ako voliteľný experimentálny Swarm variant.
+Dashboard nezanikne. Stack publikuje NODE1/NODE2/NODE3 API porty a cez Swarm
+routing mesh sú publikované porty dostupné na ktoromkoľvek Swarm node.
 
 Kompletný postup je v
 [docs/04-multi-host-deployment.md](docs/04-multi-host-deployment.md).
@@ -138,8 +139,9 @@ Kompletný postup je v
 - Alembic
 - REST synchronizácia + aplikačný outbox
 - Docker + Docker Compose
-- Docker Compose multi-host deployment + Tailscale
-- voliteľne Docker Swarm + overlay network
+- Docker Swarm + overlay network
+- Tailscale sieť medzi Ubuntu VM
+- Docker Compose pre lokálny development/diagnostiku
 - GitHub Actions build/push do GHCR
 - neskôr centralizované logovanie
 
