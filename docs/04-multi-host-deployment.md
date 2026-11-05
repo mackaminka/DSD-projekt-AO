@@ -1,184 +1,286 @@
-# 04 – Reálny multi-host deployment cez Docker Compose + Tailscale
+# 04 – Reálny multi-host deployment: 3 Ubuntu VM + Docker Swarm
 
-Toto je aktuálny kanonický postup pre reálne nasadenie BranchDesk na troch hostoch bez potreby troch klasických VM a bez Docker Swarmu.
+Toto je kanonický postup pre finálny školský deployment BranchDesk.
 
 ## Cieľová topológia
 
-NODE1 = existujúca Ubuntu Hyper-V VM + Docker Engine + Tailscale
-NODE2 = notebook A + Docker Desktop + Tailscale
-NODE3 = notebook B + Docker Desktop + Tailscale
+```text
+Notebook A
+├── branchdesk-node1 VM  → Swarm manager
+└── branchdesk-node3 VM  → Swarm worker
 
-Každý host spúšťa iba svoj API + PostgreSQL pár cez `docker/docker-compose.node.yml`.
-BranchDesk synchronizuje dáta na aplikačnej vrstve cez REST + durable outbox, preto Docker Swarm nie je potrebný pre samotnú replikáciu.
-
-## Prečo Tailscale
-
-Tailscale pridelí každému hostu stabilnú adresu `100.x.x.x`. Notebooky preto nemusia byť na rovnakej Wi-Fi. Fyzická sieť môže byť domáca Wi-Fi, školská Wi-Fi, mobilný hotspot alebo dve odlišné internetové siete.
-
-## 1. Tailscale na NODE2 a NODE3 (Windows)
-
-Na oboch Windows notebookoch:
-1. nainštaluj Tailscale pre Windows,
-2. prihlás oba notebooky do rovnakého tailnetu,
-3. zisti IPv4:
-
-```powershell
-tailscale ip -4
-tailscale status
+Notebook B
+└── branchdesk-node2 VM  → Swarm worker
 ```
 
-Zapíš si `NODE2_TAILSCALE_IP` a `NODE3_TAILSCALE_IP`.
+Každá VM:
+- Ubuntu Server,
+- Docker Engine,
+- vlastná Tailscale IP,
+- vlastný Docker host,
+- po deployi dostane svoj BranchDesk API + PostgreSQL pár podľa placement labelu.
 
-## 2. Tailscale na NODE1 Ubuntu VM
+Hyper-V konzola sa používa iba na boot a základnú správu. Bežná administrácia
+VM prebieha cez SSH z Windows PowerShellu.
+
+## 1. Golden image z existujúcej NODE1
+
+NODE1 už má Ubuntu, SSH a Docker Engine. Je vhodná ako základ pre NODE2/NODE3.
+
+Pred exportom:
+1. NODE1 vypni,
+2. v Hyper-V Manager klikni pravým na VM -> Export,
+3. export ulož do priečinka s dostatkom miesta.
+
+Pri importe NODE2/NODE3:
+1. Hyper-V Manager -> Import Virtual Machine,
+2. vyber exportovaný priečinok,
+3. zvoľ **Copy the virtual machine (create a new unique ID)**,
+4. zvoľ nový cieľový priečinok pre VM/VHDX,
+5. VM premenuj na branchdesk-node2 alebo branchdesk-node3.
+
+Hyper-V copy import vytvorí nový VM ID. Linux guest identita sa ale musí
+zmeniť po prvom boote klonu.
+
+## 2. Prvý boot každého klonu
+
+NODE2:
+
+```bash
+sudo hostnamectl set-hostname branchdesk-node2
+sudo rm -f /etc/ssh/ssh_host_*
+sudo ssh-keygen -A
+sudo rm -f /etc/machine-id
+sudo systemd-machine-id-setup
+sudo reboot
+```
+
+NODE3:
+
+```bash
+sudo hostnamectl set-hostname branchdesk-node3
+sudo rm -f /etc/ssh/ssh_host_*
+sudo ssh-keygen -A
+sudo rm -f /etc/machine-id
+sudo systemd-machine-id-setup
+sudo reboot
+```
+
+Po reboote over:
+
+```bash
+hostname
+cat /etc/machine-id
+docker info --format '{{.Name}} {{.Swarm.LocalNodeState}}'
+```
+
+Očakávanie:
+- unikátny hostname,
+- unikátny machine-id,
+- Swarm = inactive.
+
+## 3. Sieť medzi VM: Tailscale priamo v Ubuntu
+
+Tailscale nainštaluj na NODE1/NODE2/NODE3:
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up --hostname=branchdesk-node1
+sudo tailscale up --hostname=$(hostname)
 tailscale ip -4
 tailscale status
 ```
 
-Zapíš si `NODE1_TAILSCALE_IP`.
+Prihlás všetky tri VM do rovnakého tailnetu.
 
-Hamachi už nie je potrebné. Po úspešnom Tailscale teste ho možno odstrániť:
-
-```bash
-sudo hamachi logout || true
-sudo apt remove -y logmein-hamachi
-```
-
-## 3. Sieťový checkpoint
-
-Na všetkých troch hostoch použi:
+Zapíš tri Tailscale IPv4 adresy:
 
 ```text
-tailscale ping <IP_DRUHEHO_HOSTA>
+NODE1_TAILSCALE_IP=100.x.x.x
+NODE2_TAILSCALE_IP=100.x.x.x
+NODE3_TAILSCALE_IP=100.x.x.x
 ```
 
-Over všetkých šesť smerov medzi NODE1, NODE2 a NODE3.
+Ak je na NODE1 ešte Hamachi, po overení Tailscale ho už nepotrebujeme.
 
-## 4. Rovnaký commit na všetkých hostoch
+## 4. Sieťový checkpoint
+
+Z každého node over ostatné dva:
+
+```bash
+tailscale ping <PEER_TAILSCALE_IP>
+ping -c 4 <PEER_TAILSCALE_IP>
+```
+
+Swarm potrebuje medzi hostmi:
+- TCP 2377,
+- TCP + UDP 7946,
+- UDP 4789.
+
+Docker používa 2377 pre control plane, 7946 pre node discovery a 4789 pre
+overlay/VXLAN data path.
+
+## 5. Inicializácia Swarmu
+
+Na NODE1:
+
+```bash
+docker swarm init \
+  --advertise-addr <NODE1_TAILSCALE_IP> \
+  --data-path-addr <NODE1_TAILSCALE_IP>
+```
+
+Zobraz worker join command:
+
+```bash
+docker swarm join-token worker
+```
+
+NODE2:
+
+```bash
+docker swarm join \
+  --token <WORKER_TOKEN> \
+  --advertise-addr <NODE2_TAILSCALE_IP> \
+  --data-path-addr <NODE2_TAILSCALE_IP> \
+  <NODE1_TAILSCALE_IP>:2377
+```
+
+NODE3:
+
+```bash
+docker swarm join \
+  --token <WORKER_TOKEN> \
+  --advertise-addr <NODE3_TAILSCALE_IP> \
+  --data-path-addr <NODE3_TAILSCALE_IP> \
+  <NODE1_TAILSCALE_IP>:2377
+```
+
+Na NODE1:
+
+```bash
+docker node ls
+```
+
+Očakávanie: tri nodes v stave Ready.
+
+## 6. Placement labels
+
+```bash
+docker node update --label-add branchdesk-node=node1 branchdesk-node1
+docker node update --label-add branchdesk-node=node2 branchdesk-node2
+docker node update --label-add branchdesk-node=node3 branchdesk-node3
+```
+
+Over:
+
+```bash
+docker node inspect branchdesk-node1 --pretty
+docker node inspect branchdesk-node2 --pretty
+docker node inspect branchdesk-node3 --pretty
+```
+
+## 7. Overlay network
+
+Na manageri:
+
+```bash
+docker network create --driver overlay --attachable branchdesk-overlay
+docker network ls
+```
+
+## 8. Aplikačný image
+
+Finálny stack používa:
+
+```text
+ghcr.io/mackaminka/dsd-projekt-ao:latest
+```
+
+Ak je GHCR package private, manager musí byť prihlásený do GHCR a deploy sa
+vykoná s `--with-registry-auth`.
+
+## 9. Deploy BranchDesk stacku
+
+Na NODE1 manageri v clone repozitára:
 
 ```bash
 git switch main
 git pull
-git rev-parse HEAD
+
+docker stack deploy \
+  --with-registry-auth \
+  -c docker/docker-stack.yml \
+  branchdesk
 ```
 
-`git rev-parse HEAD` musí byť na všetkých troch rovnaký.
+Over:
 
-## 5. Konfigurácia jednotlivého node
-
-Repo obsahuje:
-- `docker/docker-compose.node.yml`
-- `docker/node.env.example`
-
-Na každom hoste vytvor lokálny `docker/node.env`.
-
-Linux:
 ```bash
-cp docker/node.env.example docker/node.env
-nano docker/node.env
+docker stack services branchdesk
+docker stack ps branchdesk
 ```
 
-Windows:
-```powershell
-Copy-Item docker\node.env.example docker\node.env
-notepad docker\node.env
-```
+Očakávanie: 6 služieb po 1/1.
 
-Všetky tri hosty musia mať rovnaké peer URL, napr.:
+## 10. Ako sa pozerá interface
+
+Dashboard nezaniká. Swarm služby publikujú porty:
+- NODE1 API/dashboard -> 8001,
+- NODE2 -> 8002,
+- NODE3 -> 8003.
+
+Swarm routing mesh umožňuje pripojiť sa na publikovaný port cez ktorýkoľvek
+Swarm node.
+
+Napríklad cez NODE1 Tailscale IP:
 
 ```text
-NODE1_URL=http://100.64.10.11:8000
-NODE2_URL=http://100.64.10.12:8000
-NODE3_URL=http://100.64.10.13:8000
+http://<NODE1_TAILSCALE_IP>:8001/dashboard
+http://<NODE1_TAILSCALE_IP>:8002/dashboard
+http://<NODE1_TAILSCALE_IP>:8003/dashboard
 ```
 
-Líši sa iba `NODE_ID=node1|node2|node3`. Všetky tri hosty môžu používať `NODE_PORT=8000`, pretože majú rozdielne Tailscale IP.
+To znamená, že všetky tri dashboardy môžeš mať otvorené normálne v Chrome na
+Windows notebooku. Hyper-V konzolu na to nepotrebuješ.
 
-## 6. Zastaviť starú lokálnu 6-service simuláciu
+## 11. Ako spravovať VM bez Hyper-V konzoly
 
-Ak ešte beží:
+Z Windows PowerShellu:
 
 ```powershell
-docker compose -f docker/docker-compose.yml down
+ssh adam@<NODE_TAILSCALE_IP>
 ```
 
-Nepoužívaj `-v`, ak nechceš zmazať existujúce PostgreSQL volumes.
+Alebo pri lokálnom prístupe cez Hyper-V NAT IP:
 
-## 7. Spustiť jeden node na každom hoste
-
-NODE1 Linux:
-```bash
-docker compose --env-file docker/node.env -f docker/docker-compose.node.yml -p branchdesk-node1 up --build -d
-```
-
-NODE2 Windows:
 ```powershell
-docker compose --env-file docker/node.env -f docker/docker-compose.node.yml -p branchdesk-node2 up --build -d
+Get-VMNetworkAdapter -VMName "branchdesk-node1" |
+  Select-Object -ExpandProperty IPAddresses
+
+ssh adam@<LOKALNA_VM_IP>
 ```
 
-NODE3 Windows:
-```powershell
-docker compose --env-file docker/node.env -f docker/docker-compose.node.yml -p branchdesk-node3 up --build -d
-```
+Hyper-V Manager ostáva len na:
+- Start/Stop VM,
+- CPU/RAM,
+- checkpoint/export/import,
+- prípadné núdzové console prihlásenie.
 
-Každý host vytvorí iba dve služby: BranchDesk API a vlastný PostgreSQL.
+## 12. Distribuovaný acceptance test
 
-## 8. Runtime kontrola
+1. otvor tri dashboardy,
+2. vytvor stanicu na NODE1,
+3. over NODE2/NODE3,
+4. izoluj NODE3 cez dashboard,
+5. vytvor lokálnu zmenu na NODE3,
+6. over pending outbox,
+7. reconnect NODE3,
+8. over convergence,
+9. vypni NODE3 VM a over, že NODE1/NODE2 ostávajú funkčné,
+10. zapni NODE3 a over návrat uzla.
 
-```bash
-docker compose --env-file docker/node.env -f docker/docker-compose.node.yml ps
-```
+## Poznámka k single-node Compose
 
-Health lokálne:
-`http://127.0.0.1:8000/health`
-
-Health cez Tailscale:
-`http://<NODE_TAILSCALE_IP>:8000/health`
-
-Windows peer test:
-```powershell
-curl.exe http://<NODE_TAILSCALE_IP>:8000/health
-Test-NetConnection <NODE_TAILSCALE_IP> -Port 8000
-```
-
-Linux peer test:
-```bash
-curl http://<NODE_TAILSCALE_IP>:8000/health
-```
-
-Ak Windows blokuje inbound port 8000, skontroluj Windows Defender Firewall a Docker Desktop povolenia. PostgreSQL port 5432 sa navonok nepublikuje.
-
-## 9. Distribuovaný acceptance test
-
-1. vytvor stanicu na NODE1,
-2. over repliku na NODE2 a NODE3,
-3. izoluj NODE3 cez dashboard,
-4. vytvor lokálnu zmenu na NODE3,
-5. over pending outbox,
-6. reconnect NODE3,
-7. over convergence na všetkých troch.
-
-Dashboardy:
-- `http://<NODE1_TAILSCALE_IP>:8000/dashboard`
-- `http://<NODE2_TAILSCALE_IP>:8000/dashboard`
-- `http://<NODE3_TAILSCALE_IP>:8000/dashboard`
-
-## Persistence test
-
-```bash
-docker compose --env-file docker/node.env -f docker/docker-compose.node.yml down
-docker compose --env-file docker/node.env -f docker/docker-compose.node.yml up -d
-```
-
-Dáta musia zostať. Nepoužívaj `down -v`.
-
-## Reálny výpadok hosta
-
-NODE1 VM možno vypnúť. NODE2/NODE3 možno simulovať zastavením Docker Desktop alebo odpojením notebooku. Ostatné uzly pokračujú lokálne a po návrate peeru outbox vykoná retry.
-
-## Docker Swarm
-
-`docker/docker-stack.yml` ostáva ako voliteľný experimentálny deployment variant. Nie je kanonickou cestou pre aktuálny školský lab. Pri našom teste Docker Desktop nevedel použiť Windows Hamachi IP ako vlastnú Swarm advertise/data adresu.
+`docker/docker-compose.node.yml` môže zostať ako pomocný diagnostický variant.
+Finálny multi-host deployment podľa zadania používa
+`docker/docker-stack.yml` + Docker Swarm.
