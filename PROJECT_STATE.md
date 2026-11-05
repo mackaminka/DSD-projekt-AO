@@ -13,7 +13,7 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.5.0 – multi-host Compose + Tailscale deployment pripravený**
+**0.5.1 – návrat na 3 VM + Docker Swarm multi-host deployment**
 
 Aktualizované: **2026-11-05**
 
@@ -109,10 +109,11 @@ SQLite ostáva iba ako jednoduchý fallback pri priamom lokálnom spustení bez
 DATABASE_URL a ako izolovaný backend automatických testov.
 
 Lokálna 6-service Compose konfigurácia je základná simulácia na jednom PC.
-Reálny multi-host režim teraz používa tri autonómne Docker hosty: NODE1 Ubuntu
-VM + NODE2/NODE3 Docker Desktop na dvoch notebookoch. Hosty sa prepájajú cez
-Tailscale a každý spúšťa vlastný API + PostgreSQL pár cez
-`docker/docker-compose.node.yml`.
+Reálny multi-host režim podľa zadania používa tri samostatné Ubuntu VM/Docker
+hosty v jednom Docker Swarm clustri. NODE1 je existujúca Ubuntu VM, NODE2 a
+NODE3 vytvoríme ako kópie/golden-image klony NODE1. Hosty prepojíme cez
+Tailscale priamo vo VM a Swarm použije Tailscale adresy pre advertise/data
+traffic.
 
 ---
 
@@ -347,54 +348,49 @@ docker compose -f docker/docker-compose.yml down
 - `GET /health` vrátil `status=ok`, `service=branchdesk`, `node_id=node1`.
 - `GET /docs` vrátil HTTP `200 OK` a Swagger HTML.
 
-### Reálny multi-host Compose + Tailscale
+### Reálny multi-host Docker Swarm
 
-Kanonický multi-host režim nepoužíva Swarm. Každý fyzický/virtuálny host
-spúšťa iba jeden BranchDesk API + vlastný PostgreSQL cez:
-
-```text
-docker/docker-compose.node.yml
-docker/node.env.example
-```
-
-Topológia:
+Kanonický multi-host režim používa tri Ubuntu VM/Docker hosty:
 
 ```text
-NODE1 = Ubuntu Hyper-V VM + Docker Engine
-NODE2 = Windows notebook A + Docker Desktop
-NODE3 = Windows notebook B + Docker Desktop
-network = Tailscale
+NODE1 = branchdesk-node1 (manager)
+NODE2 = branchdesk-node2 (worker)
+NODE3 = branchdesk-node3 (worker)
+network = Tailscale vo VM
+deployment = docker/docker-stack.yml
 ```
 
-Všetky API služby publikujú port 8000 na svojom hoste. Peer URL smerujú na
-stabilné Tailscale IP adresy hostov. Kompletný runbook je v
+NODE2 a NODE3 môžu vzniknúť ako Hyper-V kópie existujúcej NODE1 VM cez
+Export -> Import -> Copy the virtual machine (new unique ID). Po clone treba
+zmeniť hostname a regenerovať guest identity/SSH host keys.
+
+Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
+`--data-path-addr`. Kompletný runbook je v
 `docs/04-multi-host-deployment.md`.
-
-`docker/docker-stack.yml` ostáva iba ako voliteľný experimentálny Swarm
-variant.
 
 
 ---
 
 ## Predpokladaný ďalší postup práce
 
-**Priorita: prvý reálny multi-host Compose + Tailscale deployment.**
+**Priorita: vytvoriť tri Ubuntu VM a prvý reálny Docker Swarm.**
 
-1. nainštalovať Tailscale na oba Windows notebooky,
-2. nainštalovať Tailscale na existujúcu NODE1 Ubuntu VM,
-3. prihlásiť všetky tri hosty do rovnakého tailnetu,
-4. zapísať tri Tailscale IPv4 adresy,
-5. overiť `tailscale ping` medzi všetkými hostmi,
-6. na všetkých hostoch spraviť `git pull` a overiť rovnaký commit,
-7. vytvoriť lokálny `docker/node.env` podľa example,
-8. spustiť NODE1/NODE2/NODE3 cez `docker/docker-compose.node.yml`,
-9. overiť `/health` medzi hostmi cez Tailscale,
-10. overiť NODE1 -> NODE2/NODE3 replikáciu,
-11. overiť NODE3 isolation -> pending outbox -> reconnect -> convergence,
-12. potvrdiť persistence po Compose down/up.
+1. NODE1 vypnúť a exportovať ako golden image,
+2. importovať NODE2 a NODE3 cez Hyper-V voľbou **Copy the virtual machine**,
+3. na klonoch zmeniť hostname a regenerovať machine/SSH identitu,
+4. nainštalovať/prihlásiť Tailscale priamo v každej VM,
+5. overiť tri unikátne Tailscale IPv4 a vzájomnú konektivitu,
+6. NODE1 inicializovať ako Swarm manager,
+7. NODE2/NODE3 joinúť ako workers,
+8. overiť porty 2377/tcp, 7946/tcp+udp, 4789/udp cez zvolenú VM sieť,
+9. priradiť placement labels,
+10. vytvoriť `branchdesk-overlay`,
+11. deploynúť `docker/docker-stack.yml`,
+12. overiť 6 služieb = 1/1 a dashboard/API,
+13. otestovať replikáciu, izoláciu/reconnect a persistence.
 
-Swarm sa momentálne nepoužíva ako kanonický deployment. Ostáva voliteľný
-experiment až po úspešnom multi-host Compose deme.
+Hyper-V konzola sa používa len na boot/základnú správu. Bežná práca prebieha
+cez SSH z Windows a dashboard cez browser na publikovaných Swarm portoch.
 
 Kompletný runbook: `docs/04-multi-host-deployment.md`.
 
@@ -475,27 +471,24 @@ Tento incident je uzavretý; poznámka ostáva ako vysvetlenie rozdielu PostgreS
 
 ### Multi-host deployment readiness
 
-Aktuálna kanonická topológia:
+Kanonická topológia podľa zadania:
 
 ```text
-NODE1 = Ubuntu Hyper-V VM + Docker Engine
-NODE2 = Windows notebook A + Docker Desktop
-NODE3 = Windows notebook B + Docker Desktop
-network = Tailscale
-deployment = independent Docker Compose per host
+Notebook A
+├── branchdesk-node1 VM (manager)
+└── branchdesk-node3 VM (worker)
+
+Notebook B
+└── branchdesk-node2 VM (worker)
 ```
 
-Repo obsahuje `docker/docker-compose.node.yml` a
-`docker/node.env.example`. Každý host má vlastný PostgreSQL volume a API
-publikované na porte 8000.
+NODE1 Ubuntu VM + Docker Engine je pripravená. Ďalšie dve VM vytvoríme ako
+Hyper-V kópie NODE1 (golden image). Sieť medzi VM bude Tailscale priamo v
+Ubuntu VM; Docker Swarm použije Tailscale IP pre control aj overlay data path.
 
-Aktuálny checkpoint:
-- NODE1 Ubuntu VM + Docker Engine je pripravená,
-- Docker Desktop na notebooku je pripravený,
-- Hamachi Swarm experiment bol ukončený; Docker Desktop neprijal Windows
-  Hamachi IP ako vlastnú Swarm advertise/data adresu,
-- ďalší krok je nainštalovať Tailscale na tri hosty a prvýkrát spustiť
-  independent Compose node na každom z nich,
-- reálna multi-host synchronizácia ešte nie je potvrdená.
+Dashboard po deployi nezanikne. Swarm stack publikuje porty 8001/8002/8003 a
+routing mesh umožní pristupovať k publikovaným portom cez ktorýkoľvek Swarm
+node. Bežná administrácia VM prebieha cez SSH, nie cez Hyper-V konzolu.
 
-Swarm stack a GHCR workflow zostávajú v repozitári ako voliteľné rozšírenia.
+`docker/docker-compose.node.yml` ostáva iba ako pomocný standalone/diagnostický
+variant. Finálny multi-host deployment je `docker/docker-stack.yml`.
