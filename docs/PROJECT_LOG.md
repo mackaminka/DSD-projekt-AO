@@ -451,3 +451,48 @@ Reálne node names získame až po `docker swarm init/join` cez
 ### Najbližší checkpoint
 Pripraviť tri Linux VM/Docker Engines a overiť VM-to-VM konektivitu cez Hamachi
 pred inicializáciou Swarmu.
+
+
+---
+
+## 2026-11-05 – Multi-host plán zjednodušený na Docker Desktop + Tailscale
+
+### Overený problém so Swarmom na Docker Desktop
+Na Windows notebooku bol Docker Desktop v Linux container režime a Swarm bol
+`inactive`. Pokus inicializovať Swarm cez Windows Hamachi IP skončil chybou:
+
+```text
+must specify a listening address because the address to advertise is not
+recognized as a system address
+```
+
+Windows Hamachi IP teda nie je systémovou adresou interného Docker Engine v
+Docker Desktop.
+
+### Nové rozhodnutie
+Pre školský multi-host lab sa nebudú vytvárať ďalšie klasické VM ani WSL2 iba
+kvôli Swarmu.
+
+Kanonická topológia:
+- NODE1 = existujúca Ubuntu Hyper-V VM + Docker Engine,
+- NODE2 = Windows notebook A + Docker Desktop,
+- NODE3 = Windows notebook B + Docker Desktop,
+- sieť medzi hostmi = Tailscale,
+- deployment = samostatný Docker Compose na každom hoste.
+
+BranchDesk už vykonáva replikáciu cez REST + durable outbox, takže spoločná
+Swarm overlay sieť nie je nutná pre distribuované správanie aplikácie.
+
+### Repo zmeny
+- pridaný `docker/docker-compose.node.yml`,
+- pridaný `docker/node.env.example`,
+- `docker/node.env` pridaný do .gitignore,
+- `docs/04-multi-host-deployment.md` prepísaný na Compose + Tailscale runbook,
+- odstránený Hamachi Swarm runbook,
+- odstránený dočasný WSL2 Swarm runbook,
+- Swarm stack zostáva iba ako voliteľný experimentálny variant.
+
+### Najbližší checkpoint
+Nainštalovať Tailscale na NODE1 VM a oba Windows notebooky, získať tri
+Tailscale IP adresy, overiť vzájomnú konektivitu a spustiť prvý independent
+Compose node na každom hoste.
