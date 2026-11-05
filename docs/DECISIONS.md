@@ -132,3 +132,27 @@ odstraňuje potrebu manuálne buildovať rovnaký image na troch strojoch.
 **Dôsledok:** Push relevantných aplikačných súborov do `main` spúšťa image
 build/push. Pri private GHCR package treba registry autentizáciu a deploy
 s `--with-registry-auth`.
+
+
+## D015 – Reálny multi-host lab používa nezávislý Compose + Tailscale
+**Rozhodnutie:** Kanonický školský multi-host deployment používa tri autonómne
+Docker hosty bez spoločného Docker Swarmu:
+- NODE1 = existujúca Ubuntu Hyper-V VM + Docker Engine,
+- NODE2 = Windows notebook A + Docker Desktop,
+- NODE3 = Windows notebook B + Docker Desktop.
+
+Každý host spúšťa iba svoj API + PostgreSQL pár cez
+`docker/docker-compose.node.yml`. Hosty sa navzájom prepájajú cez Tailscale a
+peer URL smerujú na stabilné Tailscale IP adresy hostiteľov.
+
+**Dôvod:** BranchDesk už rieši distribúciu na aplikačnej vrstve cez REST,
+durable outbox, retry a idempotenciu. Swarm nie je nutný pre replikáciu.
+Reálny pokus použiť Windows Hamachi IP ako Docker Desktop Swarm
+`--advertise-addr`/`--data-path-addr` zlyhal, pretože táto Windows IP nie je
+systémovou adresou interného Docker Engine. Vytvárať ďalšie Linux VM alebo
+WSL2 iba kvôli Swarmu by zbytočne komplikovalo školský lab.
+
+**Dôsledok:** `docker/docker-stack.yml` ostáva ako voliteľný experimentálny
+deployment variant, nie ako kanonická cesta. `docs/04-multi-host-deployment.md`
+opisuje Compose + Tailscale setup. Staré Hamachi/WSL Swarm runbooky boli
+odstránené.
