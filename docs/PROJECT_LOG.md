@@ -531,3 +531,23 @@ umožňuje pristupovať k publikovanému portu cez ľubovoľný Swarm node.
 Vypnúť/exportovať NODE1, vytvoriť NODE2/NODE3 ako kópie, zmeniť ich identity,
 nainštalovať Tailscale na všetky tri VM a overiť tri unikátne IP pred
 `docker swarm init`.
+
+
+## 2026-11-15 – Hamachi odstránené, export a NODE2 klon overené
+
+Adam vykonal a poskytol výstupy: purge logmein-hamachi; ham0 zmizlo.
+NODE1 mal iba ukončený hello-world a žiadne volumes, Swarm inactive.
+Vypnutý NODE1 exportovaný do Documents/BranchDesk-backups/20261115-160010.
+Import Copy/new ID zlyhal pre rovnaký VHDX v spoločnom priečinku; vyriešené
+samostatným priečinkom Virtual Hard Disks/branchdesk-node2 bez prepisu originálu.
+Klon prvýkrát bootoval bez siete; hostname/hosts, machine-id a SSH host keys
+boli zmenené. Po pripojení Default Switch funguje SSH; človek potvrdil
+odlišné machine-id, MAC aj SSH odtlačky, oba Swarmy inactive.
+Nedokončená New Virtual Machine bola odstránená; odstránenie jej VHDX nepotvrdené.
+
+Doplnený docs/05-vm-provisioning.md (klonovanie, čistá inštalácia,
+SSH, dvojuzlový bootstrap), opravená topológia a neúplný pôvodný reset identity
+v runbooku 04. NODE3 pripraví kamarát na inom PC (pravdepodobne VirtualBox).
+Tailscale/Swarm/deploy zatiaľ neboli vykonané ani runtime testované AI.
+Zmena je iba dokumentačná; aplikačné testy neboli opakované.
+Ďalší krok: Tailscale na NODE1/NODE2, sieťový checkpoint, init/join a overlay test.
