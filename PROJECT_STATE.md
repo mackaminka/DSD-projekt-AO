@@ -93,7 +93,8 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] NODE1 Ubuntu VM pripravená s Docker Engine
 - [x] Docker Desktop pripravený na Windows notebooku
 - [x] generic single-node Compose pre reálny multi-host deployment
-- [ ] Tailscale pripojený na NODE1/NODE2/NODE3
+- [x] Tailscale 1.104.7 nainštalovaný a prihlásený na NODE1/NODE2; peer listing overený
+- [ ] Tailscale pripojený na NODE3 a aktívna konektivita všetkých párov overená
 - [x] NODE2 Ubuntu klon spustený na Adamovom notebooku A; SSH a unikátna identita overené
 - [ ] NODE3 spustený na notebooku B
 - [ ] reálna REST synchronizácia medzi tromi hostmi overená
@@ -373,13 +374,13 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 
 ## Predpokladaný ďalší postup práce
 
-**Priorita: Tailscale na existujúcich NODE1/NODE2, dvojuzlový Swarm, neskôr NODE3.**
+**Priorita: pripraviť NODE3 a spoločné trojuzlové nasadenie; bootstrap Swarmu zatiaľ odložený podľa preferencie Adama.**
 
 1. Hotové: Hamachi odstránené, vypnutý NODE1 exportovaný, NODE2 importovaný ako Copy/new ID.
 2. Hotové: NODE2 má nový hostname, machine-id, MAC a SSH host keys; SSH na oboch funguje.
-3. Nainštalovať a prihlásiť Tailscale priamo v oboch Ubuntu VM (zatiaľ nepotvrdené).
-4. Overiť obojsmernú konektivitu a Swarm porty; NODE1 init manager, NODE2 join worker.
-5. Overiť 2 Ready nodes a cross-node overlay; zatiaľ bez požiadavky na plný 6-service stack.
+3. Hotové: Tailscale prihlásený na oboch VM: NODE1 100.109.121.125, NODE2 100.84.65.31; vzájomný listing potvrdený, aktívny ping/porty zatiaľ nie.
+4. Voliteľne overiť ping NODE1/NODE2; Swarm init/join odložiť na spoločné stretnutie s NODE3.
+5. Pripravený checklist: [docs/06-swarm-session-checklist.md](docs/06-swarm-session-checklist.md), vrátane registry pull a kontrol pre kamaráta.
 6. Kamarát pripraví branchdesk-node3 na vlastnom PC; Hyper-V a VirtualBox môžu spolupracovať.
 7. NODE3 pripojiť do rovnakého tailnetu, overiť porty, join worker a placement label.
 8. Deploy docker/docker-stack.yml a overiť 6 služieb 1/1, registry dostupnosť a dashboard.
@@ -387,7 +388,7 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 
 Podrobný overený postup klonovania, čistá inštalácia a dvojuzlový bootstrap:
 [docs/05-vm-provisioning.md](docs/05-vm-provisioning.md).
-Swarm ani Tailscale zatiaľ nie sú potvrdené ako spustené. Existujúci stack má
+Tailscale je potvrdený na NODE1/NODE2, Swarm stále neinicializovaný. Existujúci stack má
 constraints na node3: bez tretieho labelovaného hosta jeho API/DB ostanú Pending.
 
 Hyper-V konzola sa používa len na boot/základnú správu. Bežná práca prebieha
