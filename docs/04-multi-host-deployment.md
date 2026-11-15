@@ -7,10 +7,10 @@ Toto je kanonický postup pre finálny školský deployment BranchDesk.
 ```text
 Notebook A
 ├── branchdesk-node1 VM  → Swarm manager
-└── branchdesk-node3 VM  → Swarm worker
+└── branchdesk-node2 VM  → Swarm worker
 
 Notebook B
-└── branchdesk-node2 VM  → Swarm worker
+└── branchdesk-node3 VM  → Swarm worker (Hyper-V alebo VirtualBox)
 ```
 
 Každá VM:
@@ -23,61 +23,13 @@ Každá VM:
 Hyper-V konzola sa používa iba na boot a základnú správu. Bežná administrácia
 VM prebieha cez SSH z Windows PowerShellu.
 
-## 1. Golden image z existujúcej NODE1
+## 1–2. Príprava VM a klonovanie
 
-NODE1 už má Ubuntu, SSH a Docker Engine. Je vhodná ako základ pre NODE2/NODE3.
-
-Pred exportom:
-1. NODE1 vypni,
-2. v Hyper-V Manager klikni pravým na VM -> Export,
-3. export ulož do priečinka s dostatkom miesta.
-
-Pri importe NODE2/NODE3:
-1. Hyper-V Manager -> Import Virtual Machine,
-2. vyber exportovaný priečinok,
-3. zvoľ **Copy the virtual machine (create a new unique ID)**,
-4. zvoľ nový cieľový priečinok pre VM/VHDX,
-5. VM premenuj na branchdesk-node2 alebo branchdesk-node3.
-
-Hyper-V copy import vytvorí nový VM ID. Linux guest identita sa ale musí
-zmeniť po prvom boote klonu.
-
-## 2. Prvý boot každého klonu
-
-NODE2:
-
-```bash
-sudo hostnamectl set-hostname branchdesk-node2
-sudo rm -f /etc/ssh/ssh_host_*
-sudo ssh-keygen -A
-sudo rm -f /etc/machine-id
-sudo systemd-machine-id-setup
-sudo reboot
-```
-
-NODE3:
-
-```bash
-sudo hostnamectl set-hostname branchdesk-node3
-sudo rm -f /etc/ssh/ssh_host_*
-sudo ssh-keygen -A
-sudo rm -f /etc/machine-id
-sudo systemd-machine-id-setup
-sudo reboot
-```
-
-Po reboote over:
-
-```bash
-hostname
-cat /etc/machine-id
-docker info --format '{{.Name}} {{.Swarm.LocalNodeState}}'
-```
-
-Očakávanie:
-- unikátny hostname,
-- unikátny machine-id,
-- Swarm = inactive.
+Aktuálny stav a kompletné príkazy sú v [05 – Príprava VM](05-vm-provisioning.md).
+NODE1/NODE2 sú pripravené na Adamovom PC, NODE3 pripraví kamarát.
+Tento postup možno začať s dvoma uzlami a NODE3 pridať neskôr.
+Export nie je generalizovaný image: klon potrebuje vlastnú machine-id,
+SSH kľúče, hostname a MAC. Tailscale inštalovať/prihlásiť až po klonovaní.
 
 ## 3. Sieť medzi VM: Tailscale priamo v Ubuntu
 
@@ -90,7 +42,7 @@ tailscale ip -4
 tailscale status
 ```
 
-Prihlás všetky tri VM do rovnakého tailnetu.
+Prihlás pripravené VM do rovnakého tailnetu; začať možno s NODE1/NODE2.
 
 Zapíš tri Tailscale IPv4 adresy:
 
@@ -100,7 +52,7 @@ NODE2_TAILSCALE_IP=100.x.x.x
 NODE3_TAILSCALE_IP=100.x.x.x
 ```
 
-Ak je na NODE1 ešte Hamachi, po overení Tailscale ho už nepotrebujeme.
+Hamachi bol 2026-11-15 na NODE1 odstránený ešte pred exportom; NODE2 ho neobsahuje.
 
 ## 4. Sieťový checkpoint
 
