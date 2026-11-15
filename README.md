@@ -174,6 +174,7 @@ Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom push
 - `docs/01-architecture.md` – architektúra
 - `docs/02-know-how.md` – technický cheat-sheet
 - `docs/03-development-setup.md` – lokálny setup
-- `docs/04-multi-host-deployment.md` – reálny multi-host Compose + Tailscale
+- `docs/04-multi-host-deployment.md` – reálny multi-host Swarm + Tailscale
+- `docs/05-vm-provisioning.md` – overený Hyper-V klon, čistá VM a postupný dvojuzlový Swarm
 - `docs/PROJECT_LOG.md` – chronologická história
 - `docs/DECISIONS.md` – architektonické rozhodnutia
