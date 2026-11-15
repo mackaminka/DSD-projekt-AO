@@ -13,9 +13,9 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.5.1 – návrat na 3 VM + Docker Swarm multi-host deployment**
+**0.5.2 – dva pripravené VM hosty, postupný Swarm a NODE3 na druhom PC**
 
-Aktualizované: **2026-11-05**
+Aktualizované: **2026-11-15**
 
 ## Aktuálny cieľ projektu
 
@@ -94,10 +94,10 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] Docker Desktop pripravený na Windows notebooku
 - [x] generic single-node Compose pre reálny multi-host deployment
 - [ ] Tailscale pripojený na NODE1/NODE2/NODE3
-- [ ] NODE2 spustený na notebooku A
+- [x] NODE2 Ubuntu klon spustený na Adamovom notebooku A; SSH a unikátna identita overené
 - [ ] NODE3 spustený na notebooku B
 - [ ] reálna REST synchronizácia medzi tromi hostmi overená
-- [x] dedikovaný `docker/docker-stack.yml` ponechaný ako voliteľný Swarm experiment
+- [x] dedikovaný `docker/docker-stack.yml` je finálny Swarm deployment (D016)
 - [x] GitHub Actions workflow na publikovanie image do GHCR
 - [ ] centralizované logovanie
 - [x] CI: automatický Docker build/push workflow do GHCR
@@ -111,7 +111,7 @@ DATABASE_URL a ako izolovaný backend automatických testov.
 Lokálna 6-service Compose konfigurácia je základná simulácia na jednom PC.
 Reálny multi-host režim podľa zadania používa tri samostatné Ubuntu VM/Docker
 hosty v jednom Docker Swarm clustri. NODE1 je existujúca Ubuntu VM, NODE2 a
-NODE3 vytvoríme ako kópie/golden-image klony NODE1. Hosty prepojíme cez
+NODE3 pripraví kamarát na druhom PC (pravdepodobne VirtualBox); NODE2 je už klon NODE1. Hosty prepojíme cez
 Tailscale priamo vo VM a Swarm použije Tailscale adresy pre advertise/data
 traffic.
 
@@ -373,21 +373,22 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 
 ## Predpokladaný ďalší postup práce
 
-**Priorita: vytvoriť tri Ubuntu VM a prvý reálny Docker Swarm.**
+**Priorita: Tailscale na existujúcich NODE1/NODE2, dvojuzlový Swarm, neskôr NODE3.**
 
-1. NODE1 vypnúť a exportovať ako golden image,
-2. importovať NODE2 a NODE3 cez Hyper-V voľbou **Copy the virtual machine**,
-3. na klonoch zmeniť hostname a regenerovať machine/SSH identitu,
-4. nainštalovať/prihlásiť Tailscale priamo v každej VM,
-5. overiť tri unikátne Tailscale IPv4 a vzájomnú konektivitu,
-6. NODE1 inicializovať ako Swarm manager,
-7. NODE2/NODE3 joinúť ako workers,
-8. overiť porty 2377/tcp, 7946/tcp+udp, 4789/udp cez zvolenú VM sieť,
-9. priradiť placement labels,
-10. vytvoriť `branchdesk-overlay`,
-11. deploynúť `docker/docker-stack.yml`,
-12. overiť 6 služieb = 1/1 a dashboard/API,
-13. otestovať replikáciu, izoláciu/reconnect a persistence.
+1. Hotové: Hamachi odstránené, vypnutý NODE1 exportovaný, NODE2 importovaný ako Copy/new ID.
+2. Hotové: NODE2 má nový hostname, machine-id, MAC a SSH host keys; SSH na oboch funguje.
+3. Nainštalovať a prihlásiť Tailscale priamo v oboch Ubuntu VM (zatiaľ nepotvrdené).
+4. Overiť obojsmernú konektivitu a Swarm porty; NODE1 init manager, NODE2 join worker.
+5. Overiť 2 Ready nodes a cross-node overlay; zatiaľ bez požiadavky na plný 6-service stack.
+6. Kamarát pripraví branchdesk-node3 na vlastnom PC; Hyper-V a VirtualBox môžu spolupracovať.
+7. NODE3 pripojiť do rovnakého tailnetu, overiť porty, join worker a placement label.
+8. Deploy docker/docker-stack.yml a overiť 6 služieb 1/1, registry dostupnosť a dashboard.
+9. Otestovať replikáciu, izoláciu/reconnect a persistence.
+
+Podrobný overený postup klonovania, čistá inštalácia a dvojuzlový bootstrap:
+[docs/05-vm-provisioning.md](docs/05-vm-provisioning.md).
+Swarm ani Tailscale zatiaľ nie sú potvrdené ako spustené. Existujúci stack má
+constraints na node3: bez tretieho labelovaného hosta jeho API/DB ostanú Pending.
 
 Hyper-V konzola sa používa len na boot/základnú správu. Bežná práca prebieha
 cez SSH z Windows a dashboard cez browser na publikovaných Swarm portoch.
@@ -476,14 +477,14 @@ Kanonická topológia podľa zadania:
 ```text
 Notebook A
 ├── branchdesk-node1 VM (manager)
-└── branchdesk-node3 VM (worker)
+└── branchdesk-node2 VM (worker)
 
 Notebook B
-└── branchdesk-node2 VM (worker)
+└── branchdesk-node3 VM (worker)
 ```
 
-NODE1 Ubuntu VM + Docker Engine je pripravená. Ďalšie dve VM vytvoríme ako
-Hyper-V kópie NODE1 (golden image). Sieť medzi VM bude Tailscale priamo v
+NODE1 a NODE2 Ubuntu VM + Docker Engine sú pripravené a človekom overené.
+NODE2 je Hyper-V klon NODE1; NODE3 pripravuje kamarát na druhom PC, pravdepodobne vo VirtualBoxe. Sieť medzi VM bude Tailscale priamo v
 Ubuntu VM; Docker Swarm použije Tailscale IP pre control aj overlay data path.
 
 Dashboard po deployi nezanikne. Swarm stack publikuje porty 8001/8002/8003 a
