@@ -172,3 +172,14 @@ advertise/data adresu. Tri Linux VM odstránia túto vrstvu nejednoznačnosti.
 `docker/docker-compose.node.yml` ostáva iba pomocný standalone variant.
 Dashboard sa používa cez publikované Swarm porty; VM sa bežne spravujú cez SSH,
 nie cez Hyper-V konzolu.
+
+
+## D017 – Dva lokálne uzly a neskorší tretí worker (2026-11-15)
+**Rozhodnutie:** NODE1 (manager) a NODE2 (worker) sú na Adamovom Hyper-V;
+NODE3 (worker) bude na kamarátovom PC, prípadne vo VirtualBoxe. Týmto sa
+spresňuje fyzické rozloženie D016. Sieť ostáva Tailscale priamo v Ubuntu VM.
+
+**Dôsledok:** Bootstrap môže začať s dvoma hostmi po overení stabilnej siete;
+tretí sa pridá worker joinom. Zhodný hypervízor ani klon nie sú podmienkou.
+Finálny stack a acceptance vyžadujú tri labelované hosty. Jeden manager
+nemá HA; výpadok Adamovho PC súčasne vyradí dva uzly.
