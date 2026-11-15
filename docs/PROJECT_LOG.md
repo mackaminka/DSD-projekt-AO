@@ -551,3 +551,19 @@ v runbooku 04. NODE3 pripraví kamarát na inom PC (pravdepodobne VirtualBox).
 Tailscale/Swarm/deploy zatiaľ neboli vykonané ani runtime testované AI.
 Zmena je iba dokumentačná; aplikačné testy neboli opakované.
 Ďalší krok: Tailscale na NODE1/NODE2, sieťový checkpoint, init/join a overlay test.
+
+
+## 2026-11-15 – Tailscale NODE1/NODE2 potvrdený, príprava spoločného nasadenia
+
+Adam poskytol úplné logy: Tailscale 1.104.7 nainštalovaný cez oficiálny Ubuntu
+resolute apt repozitár, obidve prihlásenia Success. NODE1 100.109.121.125,
+NODE2 100.84.65.31; oba tailscale status zobrazujú oboch peerov.
+To potvrdzuje registráciu, nie ešte aktívny ping/Swarm porty alebo overlay.
+Prihlasovacie URL ani tokeny sa neukladajú do Gitu.
+
+Podľa preferencie používateľa odkladáme init/join na spoločné stretnutie;
+pridaný docs/06-swarm-session-checklist.md: príprava kamaráta, registry pull,
+repo checkout, presné init/join príkazy pre známe IP a acceptance checkpointy.
+Existujúci stack skontrolovaný čítaním: 6 služieb, placement constraints,
+3 lokálne volumes a externá overlay; konfigurácia nemenena.
+Runtime príkazy/checklist neboli vykonané AI, aplikačné testy neboli opakované.
