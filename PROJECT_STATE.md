@@ -110,8 +110,8 @@ DATABASE_URL a ako izolovaný backend automatických testov.
 
 Lokálna 6-service Compose konfigurácia je základná simulácia na jednom PC.
 Reálny multi-host režim podľa zadania používa tri samostatné Ubuntu VM/Docker
-hosty v jednom Docker Swarm clustri. NODE1 je existujúca Ubuntu VM, NODE2 a
-NODE3 pripraví kamarát na druhom PC (pravdepodobne VirtualBox); NODE2 je už klon NODE1. Hosty prepojíme cez
+hosty v jednom Docker Swarm clustri. NODE1 je existujúca Ubuntu VM a NODE2
+je jej overený klon. NODE3 pripraví kamarát na druhom PC (pravdepodobne VirtualBox). Hosty prepojíme cez
 Tailscale priamo vo VM a Swarm použije Tailscale adresy pre advertise/data
 traffic.
 
