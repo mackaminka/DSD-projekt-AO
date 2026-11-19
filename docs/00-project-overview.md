@@ -55,15 +55,19 @@ node3 API  -> node3-db PostgreSQL -> node3-db-data
 - [x] SQLAlchemy databázová vrstva
 - [x] PostgreSQL DB kontajner pre každý uzol
 - [ ] manuálne overenie PostgreSQL Compose runtime/persistence
-- [ ] Alembic migrácie
+- [x] Alembic migrácie
 - [ ] manuálne offline/reconnect testy
 - [ ] konflikt handling
 - [x] generic single-node Compose pripravený pre reálny multi-host deployment
 - [x] CI test + GHCR image publish workflow
 - [x] NODE1 Ubuntu VM + Docker Engine pripravený
-- [ ] NODE2 Docker Desktop host pripravený cez Tailscale
-- [ ] NODE3 Docker Desktop host pripravený cez Tailscale
+- [x] NODE2 Ubuntu VM + Docker Swarm worker v Tailscale
+- [x] NODE3 Ubuntu VM + Docker Swarm worker v spoločnom tailnete
 - [ ] reálna multi-host REST synchronizácia overená
-- [x] Swarm stack ponechaný ako voliteľný experiment
+- [x] Swarm stack je kanonické finálne nasadenie: 3 hosty Ready, 6 služieb 1/1, health overený
 - [ ] centralizované logovanie
 - [ ] automatický CD deploy
+
+## Stav nasadenia 2026-11-19
+
+NODE1 100.109.121.125 (manager), NODE2 100.84.65.31 a NODE3 100.75.172.119 (workers). Nasadenie a health potvrdené tímom; reálna REST replikácia, offline/reconnect a perzistencia ešte čakajú na akceptačné testy. Postup: [07 – manuálne testy](07-acceptance-tests.md). UI tlačidlo simuluje blokovanie replikácie, reálne VPN odpojenie sa testuje osobitne.
