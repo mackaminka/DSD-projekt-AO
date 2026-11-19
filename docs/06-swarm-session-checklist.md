@@ -1,16 +1,15 @@
 # 06 – Checklist pred spoločným Swarm nasadením
 
-Stav k 2026-11-15: NODE1/NODE2 majú nainštalovaný Tailscale 1.104.7,
-prihlásenie Success a navzájom sa zobrazujú v tailscale status.
-Aktívny ping, Swarm porty, overlay a registry pull zatiaľ neboli overené.
-Swarm bootstrap odkladáme na spoločné stretnutie podľa preferencie tímu.
-Nie je potrebná osobitná dvojuzlová konfigurácia.
+Stav k 2026-11-19: spoločné nasadenie už prebehlo. Tri uzly Ready/Active, šesť služieb 1/1 a health všetkých troch API potvrdené tímom. NODE3 IP je 100.75.172.119. Pôvodná 100.124.189.102 bola chybná pre overlay a už sa nepoužíva.
 
 | Uzol | Tailscale IPv4 | Rola |
 |---|---|---|
-| branchdesk-node1 | 100.109.121.125 | plánovaný manager |
-| branchdesk-node2 | 100.84.65.31 | plánovaný worker |
-| branchdesk-node3 | doplniť po príprave | plánovaný worker |
+| branchdesk-node1 | 100.109.121.125 | manager / Leader |
+| branchdesk-node2 | 100.84.65.31 | worker |
+| branchdesk-node3 | 100.75.172.119 | worker |
+
+Tento checklist ponechávame pre nové čisté nasadenie. V existujúcom clustri neopakovať init/join ani vytváranie siete. Ďalší krok je [07 – akceptačné testy](07-acceptance-tests.md), ktoré okrem S0 zatiaľ nie sú potvrdené.
+Bootstrap už NIE JE odložený. Repo stačí aktualizovať git pull --ff-only na NODE1; dokumentačná zmena nevyžaduje redeploy.
 
 ## Adam – pred stretnutím
 
@@ -48,7 +47,7 @@ Dashboard v prehliadači cez Tailscale má rovnakú podmienku.
 Príkazy na kontrolu:
 ```bash
 hostname
-docker --version
+sudo docker --version
 sudo docker info --format '{{.Swarm.LocalNodeState}}'
 systemctl is-active ssh docker tailscaled
 tailscale ip -4
@@ -64,8 +63,8 @@ ak prístup nemá, použiť sudo. Aj registry login musí používať rovnaký k
 
 Na všetkých troch VM:
 ```bash
-docker pull postgres:18-alpine
-docker pull ghcr.io/mackaminka/dsd-projekt-ao:latest
+sudo docker pull postgres:18-alpine
+sudo docker pull ghcr.io/mackaminka/dsd-projekt-ao:latest
 ```
 
 Ak private image vráti denied, autentizovať sa do ghcr.io účtom/tokenom
@@ -80,7 +79,7 @@ git clone https://github.com/mackaminka/DSD-projekt-AO.git
 cd DSD-projekt-AO
 git switch main
 git pull --ff-only
-docker stack config -c docker/docker-stack.yml >/dev/null
+sudo docker stack config -c docker/docker-stack.yml >/dev/null
 ```
 Pre private Git repo použiť existujúcu autentizáciu; nedávať token do URL.
 Ak už clone existuje, nevykonávať clone znovu, iba prejsť do priečinka a pull.
@@ -94,14 +93,14 @@ Workers nepotrebujú Python venv ani clone aplikácie; potrebujú prístup k ima
    Ping sám osebe nie je portový ani overlay test.
 3. NODE1 inicializovať iba raz:
 ```bash
-docker swarm init --advertise-addr 100.109.121.125 --data-path-addr 100.109.121.125
-docker swarm join-token worker
+sudo docker swarm init --advertise-addr 100.109.121.125 --data-path-addr 100.109.121.125
+sudo docker swarm join-token worker
 ```
 4. NODE2 pripojiť (TOKEN nahradiť hodnotou z managera):
 ```bash
-docker swarm join --token TOKEN --advertise-addr 100.84.65.31 --data-path-addr 100.84.65.31 100.109.121.125:2377
+sudo docker swarm join --token TOKEN --advertise-addr 100.84.65.31 --data-path-addr 100.84.65.31 100.109.121.125:2377
 ```
-5. NODE3 analogicky so svojou Tailscale IP pre obe adresné voľby.
+5. NODE3 s aktuálnou Tailscale IP 100.75.172.119 pre obe adresné voľby; starú 100.124.189.102 nepoužívať.
    Tokeny neukladať do dokumentácie.
 6. Na NODE1 overiť `docker node ls`: tri Ready/Active, NODE1 Leader.
 7. Priradiť labels a vytvoriť overlay podľa
@@ -111,9 +110,9 @@ docker swarm join --token TOKEN --advertise-addr 100.84.65.31 --data-path-addr 1
    Pri timeoutoch diagnostikovať UDP 4789, firewall/tailnet pravidlá a MTU.
 9. Deploy na manageri z koreňa aktuálneho repozitára:
 ```bash
-docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
-docker stack services branchdesk
-docker stack ps --no-trunc branchdesk
+sudo docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
+sudo docker stack services branchdesk
+sudo docker stack ps --no-trunc branchdesk
 ```
 10. Očakávať šesť služieb 1/1; pri zlyhaní kontrolovať task error a service logs.
     Stack nečaká cez Compose depends_on; API môže počas štartu DB krátko reštartovať.
@@ -133,4 +132,4 @@ Jeden manager je pre lab zvolený zámerne, nemá vysokú dostupnosť riadenia.
 
 docker/docker-stack.yml už definuje 3 API + 3 DB a externú overlay sieť.
 Pre čakanie na tretí host netreba vytvárať dočasný stack ani meniť aplikačný kód.
-Vyššie uvedené príkazy sú pripravený runbook; v čase zápisu neboli vykonané.
+Bootstrap/deploy je od 2026-11-19 potvrdený výstupmi tímu. Replikácia, izolácia a perzistencia čakajú na manuálne potvrdenie podľa dokumentu 07.
