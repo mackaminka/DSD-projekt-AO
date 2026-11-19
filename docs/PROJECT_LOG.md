@@ -567,3 +567,27 @@ repo checkout, presné init/join príkazy pre známe IP a acceptance checkpointy
 Existujúci stack skontrolovaný čítaním: 6 služieb, placement constraints,
 3 lokálne volumes a externá overlay; konfigurácia nemenena.
 Runtime príkazy/checklist neboli vykonané AI, aplikačné testy neboli opakované.
+
+
+## 2026-11-19 – Trojuzlový Swarm nasadený, opravená data-path IP NODE3
+
+### Tímom doložené výstupmi
+- NODE1 100.109.121.125, NODE2 100.84.65.31, NODE3 100.75.172.119.
+- NODE1 Leader, všetky tri Ready/Active; Docker 29.1.3 / 29.1.3 / 29.9.3.
+- Registry autentizácia a deploy prešli; šesť služieb 1/1.
+- Health NODE1/NODE2/NODE3: status ok, PostgreSQL ok, connected.
+- NODE3 health po oprave dostupný cez vlastnú IP aj NODE1:8003.
+- Dashboard na Adamovom Windows funguje po pripojení Windows do tailnetu; Ondrejov Windows ešte nepotvrdený.
+
+### Incident a oprava
+NODE3 bol pôvodne evidovaný ako 100.124.189.102. Následný Tailscale status aj Swarm Status.Addr ukázali novú 100.75.172.119, no ingress Peers na NODE3 stále publikovali starú IP; NODE1 videl iba dvoch peers.
+Lokálne API/DB NODE3 boli zdravé, ale publikovaný port nefungoval.
+Po odpojení a opätovnom joine workera so správnou advertise/data IP a obnovení branchdesk-node=node3 sa objavil tretí ingress peer a oba health testy prešli.
+Nevyvodzujeme, že príčinou boli rozdielne Docker verzie.
+
+### Dokumentácia a ďalšie testy
+Aktualizovaný PROJECT_STATE, README, prehľad, runbook 04, checklist 06 a know-how.
+Pridaný docs/07-acceptance-tests.md: S0 health; S1 CRUD; S2 UI izolácia; S3 reálne VPN down/up s miestnym prístupom; S4 VM výpadok + trvácny outbox; S5 DB volume bez maskovania replikáciou; S6 idempotencia; S7 otvorené konflikty.
+Tlačidlo je aplikačná simulácia, nie fyzická partition. Na bežný test výpadku nepoužívať swarm leave/drain.
+Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala postup oproti implementácii a odkazy/konzistentnosť dokumentácie; runtime testy ani pytest neopakovala (iba dokumentačné zmeny).
+Žiadne tokeny, prihlasovacie URL ani nové credentials neboli zapísané.
