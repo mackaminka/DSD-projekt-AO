@@ -13,9 +13,57 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.5.2 – dva pripravené VM hosty, postupný Swarm a NODE3 na druhom PC**
+**0.5.3 – trojuzlový Swarm nasadený, health overený; čakajú akceptačné testy**
 
-Aktualizované: **2026-11-15**
+Aktualizované: **2026-11-19**
+
+## Overený multi-host stav – 2026-11-19
+
+| Host | Tailscale IPv4 | Rola | Docker Engine |
+|---|---|---|---|
+| branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
+| branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
+| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+
+Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
+Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
+NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
+Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
+Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
+
+Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
+Ondrejov Windows prístup ešte nie je potvrdený; VM a Windows hostiteľ potrebujú samostatné Tailscale pripojenie.
+Rozdielne účty sú možné v spoločnom tailnete pri povolenom prístupe.
+Windows adamalen má aktuálne IP 100.118.189.63; nie je to Swarm uzol ani peer URL aplikácie.
+
+### Bežné pokračovanie bez nového bootstrapu
+Na NODE1 v Ubuntu:
+```bash
+cd ~/DSD-projekt-AO
+git pull --ff-only
+sudo docker node ls
+sudo docker stack services branchdesk
+curl --max-time 10 http://100.109.121.125:8001/health
+curl --max-time 10 http://100.109.121.125:8002/health
+curl --max-time 10 http://100.109.121.125:8003/health
+```
+Existujúci cluster netreba znovu inicializovať, pripájať ani vytvárať jeho siete.
+Aktualizácia iba dokumentácie nevyžaduje nový deploy ani image pull.
+Nové nasadenie aplikácie používa sudo docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk.
+Git clone/gh auth a docker pull/docker login sú rôzne operácie; registry login aj pull/deploy vykonávať v rovnakom sudo kontexte.
+Private GHCR vyžaduje účet s prístupom k balíku a PAT classic read:packages. Tokeny/heslá do dokumentácie nepatria.
+
+### Čo ešte NIE JE manuálne potvrdené
+- [ ] S1 CRUD replikácia zo všetkých uzlov
+- [ ] S2 UI izolácia, lokálna práca a reconnect
+- [ ] S3 reálne prerušenie VPN a lokálna práca
+- [ ] S4 výpadok VM a retry po reštarte odosielateľa
+- [ ] S5 perzistencia stanice aj outboxu po výmene DB kontajnera
+- [ ] S6 idempotencia cez API
+- [ ] vyriešenie súbežných konfliktov (aktuálna limitácia)
+
+Presný postup: [07 – Manuálne akceptačné testy](docs/07-acceptance-tests.md).
+S0 deployment/health je potvrdený ľuďmi z výstupov v chate. AI vykonala kontrolu dokumentácie a kódu, nie runtime testy na VM.
 
 ## Aktuálny cieľ projektu
 
@@ -28,7 +76,7 @@ Cieľom je vytvoriť tri autonómne uzly distribuovaného systému. Každý uzol
 - vlastný persistentný volume,
 - synchronizačný mechanizmus.
 
-Neskôr musí systém podporovať offline prácu, durable pending operácie, retry, idempotenciu a automatickú synchronizáciu po obnovení spojenia.
+Offline práca, durable outbox, retry a idempotencia sú implementované. Ich správanie v reálnom Swarme po obnovení spojenia ešte vyžaduje manuálne akceptačné testy.
 
 ---
 
@@ -94,9 +142,9 @@ Neskôr musí systém podporovať offline prácu, durable pending operácie, ret
 - [x] Docker Desktop pripravený na Windows notebooku
 - [x] generic single-node Compose pre reálny multi-host deployment
 - [x] Tailscale 1.104.7 nainštalovaný a prihlásený na NODE1/NODE2; peer listing overený
-- [ ] Tailscale pripojený na NODE3 a aktívna konektivita všetkých párov overená
+- [x] NODE3 v spoločnom tailnete; prenos na NODE1/NODE2 potvrdený Tailscale status a funkčný ingress
 - [x] NODE2 Ubuntu klon spustený na Adamovom notebooku A; SSH a unikátna identita overené
-- [ ] NODE3 spustený na notebooku B
+- [x] NODE3 spustený na notebooku B; API a PostgreSQL health overené
 - [ ] reálna REST synchronizácia medzi tromi hostmi overená
 - [x] dedikovaný `docker/docker-stack.yml` je finálny Swarm deployment (D016)
 - [x] GitHub Actions workflow na publikovanie image do GHCR
@@ -112,9 +160,7 @@ DATABASE_URL a ako izolovaný backend automatických testov.
 Lokálna 6-service Compose konfigurácia je základná simulácia na jednom PC.
 Reálny multi-host režim podľa zadania používa tri samostatné Ubuntu VM/Docker
 hosty v jednom Docker Swarm clustri. NODE1 je existujúca Ubuntu VM a NODE2
-je jej overený klon. NODE3 pripraví kamarát na druhom PC (pravdepodobne VirtualBox). Hosty prepojíme cez
-Tailscale priamo vo VM a Swarm použije Tailscale adresy pre advertise/data
-traffic.
+je jej overený klon. NODE3 beží na druhom PC. Hosty sú prepojené cez Tailscale priamo vo VM a Swarm používa Tailscale adresy pre advertise/data traffic.
 
 ---
 
@@ -374,28 +420,13 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 
 ## Predpokladaný ďalší postup práce
 
-**Priorita: pripraviť NODE3 a spoločné trojuzlové nasadenie; bootstrap Swarmu zatiaľ odložený podľa preferencie Adama.**
-
-1. Hotové: Hamachi odstránené, vypnutý NODE1 exportovaný, NODE2 importovaný ako Copy/new ID.
-2. Hotové: NODE2 má nový hostname, machine-id, MAC a SSH host keys; SSH na oboch funguje.
-3. Hotové: Tailscale prihlásený na oboch VM: NODE1 100.109.121.125, NODE2 100.84.65.31; vzájomný listing potvrdený, aktívny ping/porty zatiaľ nie.
-4. Voliteľne overiť ping NODE1/NODE2; Swarm init/join odložiť na spoločné stretnutie s NODE3.
-5. Pripravený checklist: [docs/06-swarm-session-checklist.md](docs/06-swarm-session-checklist.md), vrátane registry pull a kontrol pre kamaráta.
-6. Kamarát pripraví branchdesk-node3 na vlastnom PC; Hyper-V a VirtualBox môžu spolupracovať.
-7. NODE3 pripojiť do rovnakého tailnetu, overiť porty, join worker a placement label.
-8. Deploy docker/docker-stack.yml a overiť 6 služieb 1/1, registry dostupnosť a dashboard.
-9. Otestovať replikáciu, izoláciu/reconnect a persistence.
-
-Podrobný overený postup klonovania, čistá inštalácia a dvojuzlový bootstrap:
-[docs/05-vm-provisioning.md](docs/05-vm-provisioning.md).
-Tailscale je potvrdený na NODE1/NODE2, Swarm stále neinicializovaný. Existujúci stack má
-constraints na node3: bez tretieho labelovaného hosta jeho API/DB ostanú Pending.
-
-Hyper-V konzola sa používa len na boot/základnú správu. Bežná práca prebieha
-cez SSH z Windows a dashboard cez browser na publikovaných Swarm portoch.
-
-Kompletný runbook: `docs/04-multi-host-deployment.md`.
-
+1. Existujúci trojuzlový cluster ponechať nasadený; bootstrap a registry pull už prešli.
+2. Overiť Ondrejov Windows klient v spoločnom tailnete.
+3. Vykonať S1–S6 podľa [akceptačného postupu](docs/07-acceptance-tests.md); ukladať výsledky a dôkazy.
+4. Tlačidlo používať pre aplikačnú simuláciu, tailscale down/up pre reálny výpadok VPN. Nepoužívať swarm leave ako test.
+5. Overiť perzistenciu pred opätovným zapnutím replikácie, aby prípadnú stratu dát nezakrylo doručenie od peerov.
+6. Zaznamenať limitácie: conflict handling neimplementovaný; jeden manager nemá HA; lokálne volumes nemigrujú medzi hostmi.
+7. Aktualizovať PROJECT_STATE a PROJECT_LOG po skutočne vykonaných testoch a pripraviť obhajobu.
 
 ---
 
@@ -485,8 +516,7 @@ Notebook B
 ```
 
 NODE1 a NODE2 Ubuntu VM + Docker Engine sú pripravené a človekom overené.
-NODE2 je Hyper-V klon NODE1; NODE3 pripravuje kamarát na druhom PC, pravdepodobne vo VirtualBoxe. Sieť medzi VM bude Tailscale priamo v
-Ubuntu VM; Docker Swarm použije Tailscale IP pre control aj overlay data path.
+NODE2 je Hyper-V klon NODE1; NODE3 už beží na druhom PC. Tailscale aj Docker Swarm sú nasadené a aktuálne adresy sú v tabuľke vyššie.
 
 Dashboard po deployi nezanikne. Swarm stack publikuje porty 8001/8002/8003 a
 routing mesh umožní pristupovať k publikovaným portom cez ktorýkoľvek Swarm
