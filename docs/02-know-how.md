@@ -515,3 +515,18 @@ alembic upgrade head
 
 Až potom sa spustí Uvicorn. Budúca zmena schémy sa má realizovať novou migration
 revision, aby všetky tri PostgreSQL databázy prešli rovnakým postupom.
+
+
+## Swarm lab: izolácia, VPN a klientsky prístup (2026-11-19)
+
+- UI Izolovať uzol je aplikačný fault injection, nie zmena firewallu ani členstva v Swarme. Lokálny CRUD/DB a health zostávajú dostupné; inbound/outbound sync je blokovaný. Stav je iba v pamäti API, po reštarte connected.
+- tailscale down na NODE3 preruší reálny transport používaný control plane aj overlay. Predtým pripraviť konzolu VM a miestny LAN SSH tunel. Návrat: tailscale up, nie nový swarm join.
+- swarm leave/drain/node rm sú administratívne zásahy; nepoužívať ich na demo offline práce.
+- Worker s výpadkom ostáva registrovaný a môže byť Down; lokálne úlohy môžu ďalej bežať. Po návrate siete má obnoviť komunikáciu.
+- Každá VM aj klientsky Windows sú samostatné Tailscale zariadenia. Účet sa môže líšiť; rozhodujú spoločný tailnet a pravidlá prístupu. Pomlčka v status nie je sama osebe chyba, active označuje komunikáciu.
+- Aktuálny NODE3 je 100.75.172.119. Status.Addr môže ukazovať správnu control adresu, hoci overlay Peers ešte obsahujú starú data-path adresu. Tento konkrétny incident bol opravený novým worker joinom so správnou advertise/data IP a obnovením labelu.
+- Staršie Compose stop/start príklady vyššie sú iba pre lokálny Compose; pri Swarm acceptance používajte presne dokument 07.
+- Samotné zobrazenie dát po reconnecte nie je dôkazom perzistencie: stratu môže zakryť replikácia. Overte DB ešte pred spustením API a prežitie pending outboxu.
+- Aktuálny model má jeden manager, lokálne DB volumes a placement constraints. Neposkytuje HA riadenia ani automatickú migráciu DB dát na iný host.
+
+Presné príkazy a očakávané výsledky: [07 – manuálne testy](07-acceptance-tests.md).
