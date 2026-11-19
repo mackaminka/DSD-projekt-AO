@@ -11,6 +11,28 @@ Projekt používa názov **BranchDesk**; aktuálna implementovaná demo doména 
 > **Pred začiatkom práce si prečítaj [PROJECT_STATE.md](PROJECT_STATE.md).**  
 > Obsahuje aktuálny stav, checkboxy, spôsob spustenia, testovania, ďalší plán a handoff informácie pre ľudí aj AI asistentov.
 
+## Aktuálny deployment – 2026-11-19
+
+| Host | Tailscale IPv4 | Rola | Docker Engine |
+|---|---|---|---|
+| branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
+| branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
+| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+
+Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
+Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
+NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
+Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
+Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
+
+Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
+Ondrejov Windows prístup ešte nie je potvrdený; VM a Windows hostiteľ potrebujú samostatné Tailscale pripojenie.
+Rozdielne účty sú možné v spoločnom tailnete pri povolenom prístupe.
+Windows adamalen má aktuálne IP 100.118.189.63; nie je to Swarm uzol ani peer URL aplikácie.
+
+
+Postup testovania: [07 – akceptačné testy](docs/07-acceptance-tests.md).
+
 ## Aktuálne funguje
 
 - FastAPI aplikácia,
@@ -99,8 +121,7 @@ počas izolácie novú stanicu; ostatné uzly ju zatiaľ neuvidia a outbox uká�
 pending operácie. Po kliknutí **Pripojiť uzol** sa pending zmeny automaticky
 odošlú.
 
-Toto je preferovaný scenár pre požiadavku „odpojenie uzla, lokálna práca
-pokračuje“.
+Toto je aplikačná simulácia odpojenia replikácie; nejde o fyzické odpojenie siete ani opustenie Swarmu. Reálny VPN výpadok, pád VM a perzistenciu testujte osobitne podľa [akceptačných scenárov](docs/07-acceptance-tests.md). Prepínač izolácie sa po reštarte API resetuje na connected.
 
 ## Reálny multi-host režim
 
@@ -116,7 +137,7 @@ NODE2 a NODE3 môžu vzniknúť ako Hyper-V kópie existujúcej NODE1 VM. Pri im
 treba zvoliť **Copy the virtual machine (create a new unique ID)** a po prvom
 boote klonu zmeniť hostname a regenerovať Linux/SSH identitu.
 
-Sieť medzi VM bude riešená cez Tailscale priamo v Ubuntu VM. Docker Swarm
+Sieť medzi VM je nasadená cez Tailscale priamo v Ubuntu VM. Docker Swarm
 použije Tailscale IP pre `--advertise-addr` a `--data-path-addr`.
 
 Finálny stack:
