@@ -2,6 +2,28 @@
 
 Toto je kanonický postup pre finálny školský deployment BranchDesk.
 
+## Overený multi-host stav – 2026-11-19
+
+| Host | Tailscale IPv4 | Rola | Docker Engine |
+|---|---|---|---|
+| branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
+| branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
+| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+
+Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
+Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
+NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
+Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
+Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
+
+Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
+Ondrejov Windows prístup ešte nie je potvrdený; VM a Windows hostiteľ potrebujú samostatné Tailscale pripojenie.
+Rozdielne účty sú možné v spoločnom tailnete pri povolenom prístupe.
+Windows adamalen má aktuálne IP 100.118.189.63; nie je to Swarm uzol ani peer URL aplikácie.
+
+
+Nový bootstrap nižšie slúži iba pre čisté nasadenie. Bežiaci cluster znovu neinicializovať.
+
 ## Cieľová topológia
 
 ```text
@@ -26,7 +48,7 @@ VM prebieha cez SSH z Windows PowerShellu.
 ## 1–2. Príprava VM a klonovanie
 
 Aktuálny stav a kompletné príkazy sú v [05 – Príprava VM](05-vm-provisioning.md).
-NODE1/NODE2 sú pripravené na Adamovom PC, NODE3 pripraví kamarát.
+Všetky tri VM sú pripravené; NODE1/NODE2 na Adamovom PC, NODE3 na Ondrejovom PC.
 Tento postup možno začať s dvoma uzlami a NODE3 pridať neskôr.
 Export nie je generalizovaný image: klon potrebuje vlastnú machine-id,
 SSH kľúče, hostname a MAC. Tailscale inštalovať/prihlásiť až po klonovaní.
@@ -47,9 +69,9 @@ Prihlás pripravené VM do rovnakého tailnetu; začať možno s NODE1/NODE2.
 Zapíš tri Tailscale IPv4 adresy:
 
 ```text
-NODE1_TAILSCALE_IP=100.x.x.x
-NODE2_TAILSCALE_IP=100.x.x.x
-NODE3_TAILSCALE_IP=100.x.x.x
+NODE1_TAILSCALE_IP=100.109.121.125
+NODE2_TAILSCALE_IP=100.84.65.31
+NODE3_TAILSCALE_IP=100.75.172.119
 ```
 
 Hamachi bol 2026-11-15 na NODE1 odstránený ešte pred exportom; NODE2 ho neobsahuje.
@@ -76,41 +98,42 @@ overlay/VXLAN data path.
 Na NODE1:
 
 ```bash
-docker swarm init \
-  --advertise-addr <NODE1_TAILSCALE_IP> \
-  --data-path-addr <NODE1_TAILSCALE_IP>
+sudo docker swarm init \
+  --listen-addr 100.109.121.125:2377 \
+  --advertise-addr 100.109.121.125 \
+  --data-path-addr 100.109.121.125
 ```
 
 Zobraz worker join command:
 
 ```bash
-docker swarm join-token worker
+sudo docker swarm join-token worker
 ```
 
 NODE2:
 
 ```bash
-docker swarm join \
+sudo docker swarm join \
   --token <WORKER_TOKEN> \
-  --advertise-addr <NODE2_TAILSCALE_IP> \
-  --data-path-addr <NODE2_TAILSCALE_IP> \
-  <NODE1_TAILSCALE_IP>:2377
+  --advertise-addr 100.84.65.31 \
+  --data-path-addr 100.84.65.31 \
+  100.109.121.125:2377
 ```
 
 NODE3:
 
 ```bash
-docker swarm join \
+sudo docker swarm join \
   --token <WORKER_TOKEN> \
-  --advertise-addr <NODE3_TAILSCALE_IP> \
-  --data-path-addr <NODE3_TAILSCALE_IP> \
-  <NODE1_TAILSCALE_IP>:2377
+  --advertise-addr 100.75.172.119 \
+  --data-path-addr 100.75.172.119 \
+  100.109.121.125:2377
 ```
 
 Na NODE1:
 
 ```bash
-docker node ls
+sudo docker node ls
 ```
 
 Očakávanie: tri nodes v stave Ready.
@@ -118,17 +141,17 @@ Očakávanie: tri nodes v stave Ready.
 ## 6. Placement labels
 
 ```bash
-docker node update --label-add branchdesk-node=node1 branchdesk-node1
-docker node update --label-add branchdesk-node=node2 branchdesk-node2
-docker node update --label-add branchdesk-node=node3 branchdesk-node3
+sudo docker node update --label-add branchdesk-node=node1 branchdesk-node1
+sudo docker node update --label-add branchdesk-node=node2 branchdesk-node2
+sudo docker node update --label-add branchdesk-node=node3 branchdesk-node3
 ```
 
 Over:
 
 ```bash
-docker node inspect branchdesk-node1 --pretty
-docker node inspect branchdesk-node2 --pretty
-docker node inspect branchdesk-node3 --pretty
+sudo docker node inspect branchdesk-node1 --pretty
+sudo docker node inspect branchdesk-node2 --pretty
+sudo docker node inspect branchdesk-node3 --pretty
 ```
 
 ## 7. Overlay network
@@ -136,8 +159,8 @@ docker node inspect branchdesk-node3 --pretty
 Na manageri:
 
 ```bash
-docker network create --driver overlay --attachable branchdesk-overlay
-docker network ls
+sudo docker network create --driver overlay --attachable branchdesk-overlay
+sudo docker network ls
 ```
 
 ## 8. Aplikačný image
@@ -159,7 +182,7 @@ Na NODE1 manageri v clone repozitára:
 git switch main
 git pull
 
-docker stack deploy \
+sudo docker stack deploy \
   --with-registry-auth \
   -c docker/docker-stack.yml \
   branchdesk
@@ -168,8 +191,8 @@ docker stack deploy \
 Over:
 
 ```bash
-docker stack services branchdesk
-docker stack ps branchdesk
+sudo docker stack services branchdesk
+sudo docker stack ps branchdesk
 ```
 
 Očakávanie: 6 služieb po 1/1.
@@ -187,9 +210,9 @@ Swarm node.
 Napríklad cez NODE1 Tailscale IP:
 
 ```text
-http://<NODE1_TAILSCALE_IP>:8001/dashboard
-http://<NODE1_TAILSCALE_IP>:8002/dashboard
-http://<NODE1_TAILSCALE_IP>:8003/dashboard
+http://100.109.121.125:8001/dashboard
+http://100.109.121.125:8002/dashboard
+http://100.109.121.125:8003/dashboard
 ```
 
 To znamená, že všetky tri dashboardy môžeš mať otvorené normálne v Chrome na
@@ -219,6 +242,9 @@ Hyper-V Manager ostáva len na:
 - prípadné núdzové console prihlásenie.
 
 ## 12. Distribuovaný acceptance test
+
+Podrobné kroky, výsledky PASS/FAIL a obnova po výpadku sú v [07 – akceptačné testy](07-acceptance-tests.md). UI izolácia je aplikačná simulácia; pre reálne odpojenie VPN použite S3 a pre vypnutie hosta S4. Žiadne swarm leave/drain pri teste.
+
 
 1. otvor tri dashboardy,
 2. vytvor stanicu na NODE1,
