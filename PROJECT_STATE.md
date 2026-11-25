@@ -13,9 +13,11 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.5.3 – trojuzlový Swarm nasadený, health overený; čakajú akceptačné testy**
+**0.6.0 candidate – rozšírenia variantu 2 v pracovnej vetve; bežiaci Swarm zostáva na 0.5.3 do koordinovaného nasadenia**
 
-Aktualizované: **2026-11-19**
+Aktualizované: **2026-11-25**
+
+**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; živé nasadenie nebolo vykonané.
 
 ## Overený multi-host stav – 2026-11-19
 
@@ -136,7 +138,7 @@ Offline práca, durable outbox, retry a idempotencia sú implementované. Ich sp
 - [x] idempotentné prijatie operácií
 - [x] UI/API mechanizmus simulovanej sieťovej izolácie uzla
 - [ ] offline node + reconnect manuálne overené na reálnom Compose
-- [ ] conflict handling
+- [x] conflict handling – implementované v kandidátovi 0.6, runtime neoverené
 - [x] health/dashboard panel
 - [x] NODE1 Ubuntu VM pripravená s Docker Engine
 - [x] Docker Desktop pripravený na Windows notebooku
@@ -148,9 +150,9 @@ Offline práca, durable outbox, retry a idempotencia sú implementované. Ich sp
 - [ ] reálna REST synchronizácia medzi tromi hostmi overená
 - [x] dedikovaný `docker/docker-stack.yml` je finálny Swarm deployment (D016)
 - [x] GitHub Actions workflow na publikovanie image do GHCR
-- [ ] centralizované logovanie
+- [x] centralizované logovanie – voliteľný collector na managerovi; inštalácia a test otvorené
 - [x] CI: automatický Docker build/push workflow do GHCR
-- [ ] CD: automatický deploy na Swarm
+- [x] CD: koordinovaný deploy skript + manuálny workflow; runner a runtime test otvorené
 
 Docker Compose teraz obsahuje 6 služieb: NODE1/NODE2/NODE3 a ku každému
 samostatný PostgreSQL kontajner. Produkčný Docker runtime používa PostgreSQL.
@@ -536,3 +538,10 @@ variant. Finálny multi-host deployment je `docker/docker-stack.yml`.
 
 ### Etapa 2 – distribuovaná identita, verzie a manifesty (2026-11-25)
 Implementované v pracovnej vetve: station_versions + Alembic 0002, deterministické UUIDv5 podľa station_code, pôvod nových záznamov, logická verzia a tie-breaker (writer,event_id), tombstones, atomické metadata/outbox, validácia replikácie, /sync/manifest a /sync/manifests + UI. Pri starých záznamoch pôvod legacy (neznámy), verzia 0. Staré lokálne ID zostávajú. Zmeny vyžadujú koordinované nasadenie: pred migráciou všetky uzly connected, pending=0, rovnaké stanice, záloha všetkých DB, zastaviť všetky API; nepoužiť zmiešané verzie. Migrácia odmieta starý pending outbox, nič nemaže. Testy doplnené, výsledky CI zatiaľ neoverené. Centralizované logovanie a automatický deploy zostávajú ďalšou etapou.
+
+
+### Etapa 3 – prevádzka a bezpečnosť (2026-11-25)
+- Pripravený koordinovaný deploy skript so SHA tagom, read-only preflight, lokálny backup skript, GitHub workflow pre dôveryhodný self-hosted runner. Runner sa neregistroval; živý deploy nevykonaný.
+- Voliteľný Swarm secrets override pre DB a sync token; existujúce heslá sa automaticky nerotujú, CRUD zostáva prístupný v dôveryhodnej sieti.
+- Voliteľný centralizovaný journald collector šiestich služieb; bez garancie úplnosti po dlhom výpadku, pri reconnecte duplicity možné. Neinštalovaný.
+- CI rozšírené o PostgreSQL a skutočný Chromium test tlačidla Delete, pridaný migration regression test a kontrola sync tokenu. Výsledky CI treba skontrolovať pred merge/deploy. Pozri docs/08-upgrade-0.6.md.

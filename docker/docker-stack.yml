@@ -2,7 +2,7 @@ version: "3.8"
 
 services:
   node1:
-    image: ghcr.io/mackaminka/dsd-projekt-ao:latest
+    image: ${BRANCHDESK_IMAGE:-ghcr.io/mackaminka/dsd-projekt-ao:latest}
     ports:
       - "8001:8000"
     environment:
@@ -54,7 +54,7 @@ services:
         delay: 3s
 
   node2:
-    image: ghcr.io/mackaminka/dsd-projekt-ao:latest
+    image: ${BRANCHDESK_IMAGE:-ghcr.io/mackaminka/dsd-projekt-ao:latest}
     ports:
       - "8002:8000"
     environment:
@@ -106,7 +106,7 @@ services:
         delay: 3s
 
   node3:
-    image: ghcr.io/mackaminka/dsd-projekt-ao:latest
+    image: ${BRANCHDESK_IMAGE:-ghcr.io/mackaminka/dsd-projekt-ao:latest}
     ports:
       - "8003:8000"
     environment:

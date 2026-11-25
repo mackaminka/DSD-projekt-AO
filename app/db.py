@@ -77,6 +77,9 @@ _engine_url: str | None = None
 
 def get_database_url() -> str:
     """Return DATABASE_URL or fall back to a local SQLite database for direct dev/tests."""
+    secret_path = os.getenv("DATABASE_URL_FILE")
+    if secret_path:
+        return Path(secret_path).read_text(encoding="utf-8").strip()
     explicit_url = os.getenv("DATABASE_URL")
     if explicit_url:
         return explicit_url
@@ -102,7 +105,9 @@ def get_engine() -> Engine:
         if _engine is not None:
             _engine.dispose()
 
-        kwargs = {"pool_pre_ping": True}
+        kwargs = {"pool_pre_ping": True, "pool_timeout": 5}
+        if url.startswith("postgresql"):
+            kwargs["connect_args"] = {"connect_timeout": 4}
         if url.startswith("sqlite:"):
             kwargs["connect_args"] = {"check_same_thread": False}
 

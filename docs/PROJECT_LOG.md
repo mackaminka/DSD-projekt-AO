@@ -602,3 +602,9 @@ Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala po
 ## 2026-11-25 – Variant 2, etapa 2
 - Distribuovaná identita UUIDv5, pôvod, logické verzie, deterministický výber víťaznej operácie, tombstones a manifest SHA-256 vrátane metadát.
 - Doplnené regresné testy konfliktov, starých UPSERT po DELETE, idempotencie a kontroly cieľového uzla. Runtime/CI výsledky zatiaľ nepotvrdené.
+
+
+## 2026-11-25 – Variant 2, etapa 3
+- Bezpečný koordinovaný deployment s read-only preflight a lokálnym backup skriptom; opt-in GitHub Actions deploy na self-hosted manager runner.
+- Voliteľný secrets overlay a autentifikácia inbound sync tokenom; centralizovaný Swarm log collector do journald.
+- Pridaný PostgreSQL CI job, Chromium UI regresný test, migračný test a test tokenu. Deploy, secrets provisioning, runner, collector a fyzické akceptačné testy zostávajú na tíme.

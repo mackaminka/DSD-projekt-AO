@@ -17,7 +17,7 @@ class SyncOperationPayload(BaseModel):
     origin_node: str = Field(..., description="Node where the change originated")
     target_node: str = Field(..., description="Target node to receive this operation")
     entity_type: str = Field(default="station", description="Type of entity (station)")
-    entity_code: str = Field(..., description="Natural unique identifier (station_code)")
+    entity_code: str = Field(..., min_length=1, max_length=255, description="Natural unique identifier (station_code)")
     operation_type: Literal["UPSERT", "DELETE"]
     payload: dict[str, Any] = Field(default_factory=dict, description="Entity attributes dictionary")
 
@@ -30,9 +30,12 @@ class SyncOperationPayload(BaseModel):
             raise ValueError("writer must match operation origin")
         if self.entity_type != "station" or self.target_node not in {"node1","node2","node3","local-dev"}:
             raise ValueError("Invalid replication target/entity")
+        self.operation_id = str(UUID(self.operation_id))
         if self.operation_type == "UPSERT":
             from app.models.station import StationCreate
-            StationCreate.model_validate({"station_code": self.entity_code, **{k: self.payload.get(k) for k in ("connector_type","status","max_power_kw")}})
+            station = StationCreate.model_validate({"station_code": self.entity_code, **{k: self.payload.get(k) for k in ("connector_type","status","max_power_kw")}})
+            self.payload.update(station.model_dump(exclude={"station_code"}))
+        self.payload["_meta"] = meta.model_dump(mode="json")
         return self
 
 

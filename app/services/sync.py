@@ -13,6 +13,7 @@ from sqlalchemy.engine import Connection
 from app.db import get_db_connection, lock_station_writes, station_global_id, station_versions
 from app.models.sync import SyncOperationPayload
 from app.simulation import is_network_isolated
+from app.security import sync_headers
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +299,8 @@ async def flush_outbox() -> dict[str, int]:
 
     async with httpx.AsyncClient(timeout=5.0) as client:
         for row in pending_rows:
+            if is_network_isolated():
+                break
             op_id = row["operation_id"]
             target_node = row["target_node"]
             target_base_url = peer_urls.get(target_node)
@@ -336,6 +339,7 @@ async def flush_outbox() -> dict[str, int]:
                 response = await client.post(
                     f"{target_base_url}/sync/apply",
                     json=sync_body,
+                    headers=sync_headers(),
                 )
                 if response.status_code not in (200, 201):
                     raise RuntimeError(
@@ -363,6 +367,9 @@ async def flush_outbox() -> dict[str, int]:
                 delivered_count += 1
             except Exception as exc:
                 failed_count += 1
+                attempts = row["attempt_count"] + 1
+                if attempts in (1, 5, 20, 100):
+                    logger.warning("Replication to %s failed (attempt %s): %s", target_node, attempts, str(exc)[:150])
                 with get_db_connection() as conn:
                     conn.execute(
                         text(
@@ -382,7 +389,7 @@ async def flush_outbox() -> dict[str, int]:
 
     return {
         "delivered": delivered_count,
-        "failed": failed_count,
+        "failed": len(pending_rows) - delivered_count,
         "total_pending": len(pending_rows) - delivered_count,
     }
 
@@ -428,6 +435,7 @@ def get_sync_status(current_node: str) -> dict[str, Any]:
 def get_manifest(node_id: str) -> dict:
     """Canonical replica state, including tombstones; excludes local numeric IDs."""
     with get_db_connection() as conn:
+        lock_station_writes(conn)
         rows = [dict(row) for row in conn.execute(text("""
             SELECT v.station_code,v.global_id,v.origin_node,v.version,v.writer,v.event_id,v.deleted,
                    s.connector_type,s.status,s.max_power_kw
@@ -435,11 +443,14 @@ def get_manifest(node_id: str) -> dict:
             ORDER BY v.station_code
         """)).mappings().all()]
         pending = conn.execute(text("SELECT COUNT(*) FROM sync_outbox WHERE status='pending'")).scalar_one()
+        active_count = conn.execute(text("SELECT COUNT(*) FROM charging_stations")).scalar_one()
     rows.sort(key=lambda row: row["station_code"])
     for row in rows:
         row["deleted"] = bool(row["deleted"])
     encoded = json.dumps(rows, sort_keys=True, ensure_ascii=False, separators=(",",":")).encode("utf-8")
-    return {"node_id":node_id, "record_count":sum(not row["deleted"] for row in rows),
+    integrity_ok = (active_count == sum(not row["deleted"] for row in rows)
+                    and all((row["connector_type"] is None) == row["deleted"] for row in rows))
+    return {"node_id":node_id, "record_count":active_count, "integrity_ok":integrity_ok,
             "tombstone_count":sum(row["deleted"] for row in rows),
             "pending_operations":pending, "checksum_algorithm":"SHA-256",
             "checksum":hashlib.sha256(encoded).hexdigest(),

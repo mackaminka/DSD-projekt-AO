@@ -21,5 +21,6 @@ def test_health_endpoint() -> None:
     assert payload["service"] == "branchdesk"
     assert payload["node_id"]
     assert payload["database"] == "ok"
-    assert payload["database_backend"] == "sqlite"
+    from app.db import get_database_backend
+    assert payload["database_backend"] == get_database_backend()
     assert payload["network_mode"] == "connected"

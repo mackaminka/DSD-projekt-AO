@@ -10,7 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, status
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +29,7 @@ from app.services.sync import (
     record_outbox_operation,
 )
 from app.simulation import is_network_isolated, set_network_isolated
+from app.security import accepts_sync_token
 
 DASHBOARD_HTML_PATH = PROJECT_ROOT / "app" / "templates" / "dashboard.html"
 
@@ -55,7 +56,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BranchDesk",
-    version="0.3.0",
+    version="0.6.0",
     description="Distributed system for the DSD semester project.",
     lifespan=lifespan,
 )
@@ -449,8 +450,10 @@ def delete_station(
     response_model=SyncApplyResponse,
     tags=["sync"],
 )
-def sync_apply(op: SyncOperationPayload) -> dict:
+def sync_apply(op: SyncOperationPayload, x_branchdesk_sync: str | None = Header(default=None)) -> dict:
     """Idempotently apply a replication operation from another node."""
+    if not accepts_sync_token(x_branchdesk_sync):
+        raise HTTPException(status_code=401, detail="Invalid replication token")
     if is_network_isolated():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -486,6 +489,7 @@ async def cluster_manifests() -> dict:
                 return {"node_id":node, "unavailable":True}
         nodes = await asyncio.gather(*(fetch_peer(n,u) for n,u in get_peer_urls().items()))
     consistent = all(not n.get("unavailable") and n.get("network_mode") == "connected"
+                     and n.get("integrity_ok") is True
                      and n.get("pending_operations") == 0
                      and n.get("checksum") == local["checksum"] for n in nodes)
     return {"consistent":consistent, "nodes":nodes}

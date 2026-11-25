@@ -1025,7 +1025,8 @@
         await fetchSyncStatus();
         await fetchNodeStatuses();
         await fetchStations();
-        showToast(`Synchronizácia prebehla: Doručené: ${result.delivered}, Offline/čakajúce: ${result.failed}`, 'success');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showToast(`Synchronizácia: doručené ${result.delivered}, stále čaká ${result.total_pending}`, result.total_pending ? 'error' : 'success');
       } catch (err) {
         showToast('Chyba synchronizácie: ' + err.message, 'error');
       }
@@ -1051,7 +1052,7 @@
         summary.style.color = data.consistent ? '#34d399' : '#fbbf24';
         nodes.replaceChildren(...data.nodes.map(n => {
           const el = document.createElement('div');
-          el.textContent = n.node_id + (n.unavailable ? ' — nedostupný' : ' — ' + n.record_count + ' záznamov | ' + n.tombstone_count + ' tombstones | pending: ' + n.pending_operations + ' | ' + n.network_mode + ' | ' + n.checksum);
+          el.textContent = n.node_id + (n.unavailable ? ' — nedostupný' : ' — ' + n.record_count + ' záznamov | ' + n.tombstone_count + ' tombstones | pending: ' + n.pending_operations + ' | ' + n.network_mode + (n.integrity_ok ? ' | integrita OK | ' : ' | chyba integrity | ') + n.checksum);
           return el;
         }));
       } catch (error) {
@@ -1073,6 +1074,7 @@
       fetchNodeStatuses();
       fetchSyncStatus();
       fetchManifests();
+      if (!deleteDialog.open) fetchStations();
     }, 5000);
   </script>
 </body>

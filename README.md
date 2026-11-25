@@ -199,3 +199,7 @@ Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom push
 - `docs/05-vm-provisioning.md` – overený Hyper-V klon, čistá VM a postupný dvojuzlový Swarm
 - `docs/PROJECT_LOG.md` – chronologická história
 - `docs/DECISIONS.md` – architektonické rozhodnutia
+
+
+## Kandidát 0.6 – dokončenie variantu 2
+Distribuované UUIDv5, logické verzie, deterministické konflikty, tombstones, manifesty a SHA-256 porovnanie, opravené mazanie, API healthcheck, voliteľné Docker Secrets a centralizované logovanie. Nasadenie novej verzie je koordinované (staré pending=0, všetky DB zálohované, zastavené zápisy). Presný postup: [08 – upgrade 0.6](docs/08-upgrade-0.6.md). Príprava kódu nie je potvrdením živého nasadenia.
