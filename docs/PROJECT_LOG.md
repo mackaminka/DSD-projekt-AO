@@ -617,3 +617,27 @@ Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala po
 
 ## 2026-11-25 – 0.6.1 transport
 0.6.0 nasadené na troch VM, 6 staníc a zhodný manifest po obnove NODE2. Pripravená priama REST komunikácia cez Tailscale, host publish, konfigurovateľné adresy, kontrolný/deploy skript a regresné testy. Kandidát zatiaľ nenasadený; bez migrácií.
+
+
+## 2026-11-25 – výsledky živého testu 0.6.1
+Nasadený image sha-aee5c3b4eb371b8b84a9913296cfb6140b3cfb1d; všetkých šesť služieb následne 1/1, PublishMode=host potvrdený na NODE2. Pri deploy NODE3 nabehol neskôr: HTTP manifest prešiel ešte pri 0/1 v manager výpise, neskôr 1/1. Záverečný deploy gate treba sprísniť aj o stav služieb; príčina oneskorenia nie je potvrdená. Pred a po upgrade 6 staníc, pending=0, hash be377d6e3d61e73058e97c6b47a5c154b1432fc324b1dfcf3fb8e03cd82c990b.
+
+Po tailscale down na NODE2 stále fungovalo odchádzajúce HTTP z VM aj kontajnera na NODE1 a NODE3; opačný smer zlyhal. Tailscale status stopped, ip route get ukázal eth0 cez 172.20.224.1, src 172.20.232.203. Pravdepodobná cesta cez Hyper-V NAT a Windows Tailscale, neoverená na Windows. Samotné VPN down teda nestačí na úplnú izoláciu replikačnej komunikácie. Doplnené dočasné blackhole /32 trasy k obom peerom; lokálna API/DB zostala funkčná.
+
+Na NODE2 cez LAN SSH/konzolu (LAN 172.20.232.203 platná v čase testu):
+```bash
+sudo tailscale down
+sudo ip route add blackhole 100.109.121.125/32
+sudo ip route add blackhole 100.99.126.103/32
+```
+Overiť nedostupnosť peer HTTP aj zvnútra API kontajnera; lokálny dashboard http://172.20.232.203:8002/dashboard. Zápisy na NODE1 a NODE2, outbox:
+- NODE1 pending=2 pre NODE2 (OFFLINE-TEST-A, 90 pokusov; Vypadok node-2 C, 11 pokusov).
+- NODE2 pending=2 pre NODE1 a NODE3 (vypadok 2 D, 9 pokusov).
+- NODE3 pending=0.
+Obnova na NODE2:
+```bash
+sudo ip route del blackhole 100.109.121.125/32
+sudo ip route del blackhole 100.99.126.103/32
+sudo tailscale up
+```
+Na NODE1: `python3 scripts/check-cluster.py --manifest --wait 240`. Najprv NODE1 11 staníc, NODE2 pending=2; potom 12 staníc na každom, pending=0, Cluster snapshot verified. Spoločný SHA-256: 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf. Bez manuálneho reštartu Dockeru po obnove. PASS pre reálnu izoláciu replikačného transportu a automatické dobehnutie; nie úplné odpojenie všetkých sieťových rozhraní. Dôkaz: výpisy tímu v chate. VM po testovaní vypnuté. Na ďalší deň overiť boot, 6 služieb, manifest, lokálne IP (DHCP). Zostáva explicitný test perzistencie/outbox po výmene DB, VM výpadku, central logging, idempotencie a konfliktov podľa scenárov; voliteľne secrets a CD runner. Aktuálne node1 LAN z minulosti 172.20.239.16 (neoverená), node3 LAN neznáma.

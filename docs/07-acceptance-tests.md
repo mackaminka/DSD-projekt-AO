@@ -1,14 +1,14 @@
 # 07 – Manuálne akceptačné testy BranchDesk
-Aktualizované: 2026-11-19. Pripravený postup; výsledky S1–S7 zatiaľ tím nepotvrdil.
+Aktualizované: 2026-11-25. S0 a S3 (na NODE2 s blackhole) potvrdené; ostatné scenáre vyžadujú samostatné dôkazy.
 Zdroj správania: app/main.py, app/services/sync.py, app/simulation.py a docker/docker-stack.yml.
 Pôvodné úplné znenie školského zadania nebolo pri tejto aktualizácii dostupné; tento plán vychádza z projektovej dokumentácie a implementácie. Schválenie iba aplikačnej simulácie vyučujúcim nie je potvrdené.
 
 ## Adresy a príprava
-| Uzol | Tailscale IPv4 | Rola | Dashboard cez manager |
+| Uzol | Tailscale IPv4 | Rola | Dashboard priamo na hoste |
 |---|---|---|---|
 | NODE1 | 100.109.121.125 | manager | http://100.109.121.125:8001/dashboard |
-| NODE2 | 100.84.65.31 | worker | http://100.109.121.125:8002/dashboard |
-| NODE3 | 100.99.126.103 | worker | http://100.109.121.125:8003/dashboard |
+| NODE2 | 100.84.65.31 | worker | http://100.84.65.31:8002/dashboard |
+| NODE3 | 100.99.126.103 | worker | http://100.99.126.103:8003/dashboard |
 
 Stará adresa NODE3 100.124.189.102 sa už nesmie používať pre join/data path.
 Na klientskom Windows musí byť Tailscale v spoločnom tailnete; Ubuntu VM a Windows sú samostatné zariadenia.
@@ -43,8 +43,8 @@ Na NODE1:
 sudo docker node ls
 sudo docker stack services branchdesk
 curl --max-time 10 http://100.109.121.125:8001/health
-curl --max-time 10 http://100.109.121.125:8002/health
-curl --max-time 10 http://100.109.121.125:8003/health
+curl --max-time 10 http://100.84.65.31:8002/health
+curl --max-time 10 http://100.99.126.103:8003/health
 ```
 Očakávanie: 3 Ready/Active, NODE1 Leader; 6 služieb 1/1; každé API správny node_id, status ok, database ok, backend postgresql a network_mode connected.
 Zaznamenajte aj aktuálny čas, Docker verzie a screenshoty dashboardov.
@@ -62,7 +62,7 @@ Porovnávajte station_code a atribúty; lokálne číselné id môžu byť medzi
 
 ## S2 – Tlačidlo: lokálna práca a obojsmerné dobehnutie
 1. Pred testom všetky uzly connected, outboxy pending_count=0.
-2. Na zelenom NODE3 kliknite Izolovať uzol. Overte banner a http://100.109.121.125:8003/simulation/status: network_isolated=true.
+2. Na zelenom NODE3 kliknite Izolovať uzol. Overte banner a http://100.99.126.103:8003/simulation/status: network_isolated=true.
 3. Na NODE3 vytvorte DSD-20261119-A-OFF3. Na NODE3 ho musíte vidieť, na NODE1/NODE2 ani po 15–30 s a F5 nesmie byť.
 4. NODE3 /sync/status: pri jedinom CREATE a čistom outboxe očakávajte 2 pending operácie (pre dva ciele).
 5. Na NODE1 vytvorte iný kód DSD-20261119-A-ON1. Musí sa dostať na NODE2, ale nie na izolovaný NODE3.
@@ -71,7 +71,7 @@ Porovnávajte station_code a atribúty; lokálne číselné id môžu byť medzi
 8. Oba nové kódy musia existovať na všetkých troch uzloch práve raz; outboxy sa majú vyprázdniť.
 PASS: lokálna dostupnosť počas izolácie, zmeny oboma smermi a automatická synchronizácia po reconnecte.
 Pri UI izolácii je správne, že Swarm ukazuje Ready a health je dostupný. Monitor má ukazovať isolated, nie predstierať fyzický pád.
-Počas tohto testu neupravujte tú istú stanicu súčasne na dvoch uzloch; riešenie konfliktov je samostatná otvorená úloha.
+Počas tohto testu neupravujte tú istú stanicu súčasne na dvoch uzloch; riešenie konfliktov je implementované; samostatný runtime test zostáva otvorený.
 
 ## S3 – Skutočné odpojenie VPN so zachovaním lokálnej práce
 Predpoklad: S1 a S2 prešli. Nepoužívajte UI izoláciu; všetky uzly musia byť connected.
@@ -161,7 +161,7 @@ PASS: nový DB kontajner na rovnakom hoste má stanicu aj outbox z pôvodného v
 Pri prerušení testu obnovte obe služby na 1; DB najprv, API potom.
 
 ## S6 – Idempotentné prijatie rovnakej operácie (doplnkový API test)
-1. Otvorte http://100.109.121.125:8002/docs, POST /sync/apply, Try it out.
+1. Otvorte http://100.84.65.31:8002/docs, POST /sync/apply, Try it out.
 2. Vložte payload; pri ďalšom opakovaní celého testu použite nový operation_id aj entity_code:
 ```json
 {
@@ -213,3 +213,27 @@ Pred upgrade prejdite koordinovaný postup (všetky pending=0, rovnaké dáta, z
 
 
 Doplnenie 0.6: pred S6 použite kód a payload generovaný z nového API modelu. Po S7 skontrolujte aj integrity_ok=true a zhodu SHA-256 na troch uzloch. Ak ste zapli secure override, pri priamom POST /sync/apply pošlite X-BranchDesk-Sync; token neukazujte na slajdoch ani v logoch. Bežný CRUD nemá vyžadovať tento peer token. Overte centrálny journal a workflow iba ak ich tím skutočne nainštaloval.
+
+
+## 2026-11-25 – výsledky živého testu 0.6.1
+Nasadený image sha-aee5c3b4eb371b8b84a9913296cfb6140b3cfb1d; všetkých šesť služieb následne 1/1, PublishMode=host potvrdený na NODE2. Pri deploy NODE3 nabehol neskôr: HTTP manifest prešiel ešte pri 0/1 v manager výpise, neskôr 1/1. Záverečný deploy gate treba sprísniť aj o stav služieb; príčina oneskorenia nie je potvrdená. Pred a po upgrade 6 staníc, pending=0, hash be377d6e3d61e73058e97c6b47a5c154b1432fc324b1dfcf3fb8e03cd82c990b.
+
+Po tailscale down na NODE2 stále fungovalo odchádzajúce HTTP z VM aj kontajnera na NODE1 a NODE3; opačný smer zlyhal. Tailscale status stopped, ip route get ukázal eth0 cez 172.20.224.1, src 172.20.232.203. Pravdepodobná cesta cez Hyper-V NAT a Windows Tailscale, neoverená na Windows. Samotné VPN down teda nestačí na úplnú izoláciu replikačnej komunikácie. Doplnené dočasné blackhole /32 trasy k obom peerom; lokálna API/DB zostala funkčná.
+
+Na NODE2 cez LAN SSH/konzolu (LAN 172.20.232.203 platná v čase testu):
+```bash
+sudo tailscale down
+sudo ip route add blackhole 100.109.121.125/32
+sudo ip route add blackhole 100.99.126.103/32
+```
+Overiť nedostupnosť peer HTTP aj zvnútra API kontajnera; lokálny dashboard http://172.20.232.203:8002/dashboard. Zápisy na NODE1 a NODE2, outbox:
+- NODE1 pending=2 pre NODE2 (OFFLINE-TEST-A, 90 pokusov; Vypadok node-2 C, 11 pokusov).
+- NODE2 pending=2 pre NODE1 a NODE3 (vypadok 2 D, 9 pokusov).
+- NODE3 pending=0.
+Obnova na NODE2:
+```bash
+sudo ip route del blackhole 100.109.121.125/32
+sudo ip route del blackhole 100.99.126.103/32
+sudo tailscale up
+```
+Na NODE1: `python3 scripts/check-cluster.py --manifest --wait 240`. Najprv NODE1 11 staníc, NODE2 pending=2; potom 12 staníc na každom, pending=0, Cluster snapshot verified. Spoločný SHA-256: 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf. Bez manuálneho reštartu Dockeru po obnove. PASS pre reálnu izoláciu replikačného transportu a automatické dobehnutie; nie úplné odpojenie všetkých sieťových rozhraní. Dôkaz: výpisy tímu v chate. VM po testovaní vypnuté. Na ďalší deň overiť boot, 6 služieb, manifest, lokálne IP (DHCP). Zostáva explicitný test perzistencie/outbox po výmene DB, VM výpadku, central logging, idempotencie a konfliktov podľa scenárov; voliteľne secrets a CD runner. Aktuálne node1 LAN z minulosti 172.20.239.16 (neoverená), node3 LAN neznáma.
