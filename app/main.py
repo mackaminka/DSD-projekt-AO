@@ -128,7 +128,7 @@ async def get_nodes_status() -> dict:
         db_ok = False
 
     results = []
-    async with httpx.AsyncClient(timeout=0.6) as client:
+    async with httpx.AsyncClient(timeout=2.0) as client:
         for node in default_nodes:
             is_self = node["id"] == current_node
 
@@ -160,6 +160,8 @@ async def get_nodes_status() -> dict:
                 response = await client.get(f"{node['url']}/health")
                 if response.status_code == 200:
                     data = response.json()
+                    if data.get("node_id") != node["id"]:
+                        raise ValueError("Unexpected peer identity")
                     peer_isolated = data.get("network_mode") == "isolated"
                     results.append(
                         {

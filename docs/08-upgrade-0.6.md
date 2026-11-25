@@ -1,6 +1,6 @@
 # Upgrade 0.6 – koordinované nasadenie variantu 2
 
-**Predpoklad:** PR je skontrolovaný a testy prešli, z main je publikovaný image s tagom sha-<full commit SHA>. Nepoužívajte nový protokol na jednom uzle popri dvoch starých. Nedáta sa nemažú, ale starý protokol nevie verzované operácie korektne interpretovať. Tento postup je určený pre existujúci Swarm s tromi zdravými uzlami.
+**Predpoklad:** PR je skontrolovaný a testy prešli, z main je publikovaný image s tagom sha-<full commit SHA>. Nepoužívajte nový protokol na jednom uzle popri dvoch starých. Dáta sa nemažú, ale starý protokol nevie verzované operácie korektne interpretovať. Tento postup je určený pre existujúci Swarm s tromi zdravými uzlami.
 
 ## Pred upgrade
 1. Na všetkých troch ukončite simuláciu izolácie, obnovte Tailscale a zastavte používateľské zápisy. Počkajte na pending=0. Overte rovnaké stanice; ak sa líšia, najskôr vyriešte starú nekonzistenciu.

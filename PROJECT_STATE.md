@@ -62,7 +62,7 @@ Private GHCR vyžaduje účet s prístupom k balíku a PAT classic read:packages
 - [ ] S4 výpadok VM a retry po reštarte odosielateľa
 - [ ] S5 perzistencia stanice aj outboxu po výmene DB kontajnera
 - [ ] S6 idempotencia cez API
-- [ ] vyriešenie súbežných konfliktov (aktuálna limitácia)
+- [ ] runtime overenie súbežných konfliktov (implementované v 0.6)
 
 Presný postup: [07 – Manuálne akceptačné testy](docs/07-acceptance-tests.md).
 S0 deployment/health je potvrdený ľuďmi z výstupov v chate. AI vykonala kontrolu dokumentácie a kódu, nie runtime testy na VM.
@@ -427,7 +427,7 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 3. Vykonať S1–S6 podľa [akceptačného postupu](docs/07-acceptance-tests.md); ukladať výsledky a dôkazy.
 4. Tlačidlo používať pre aplikačnú simuláciu, tailscale down/up pre reálny výpadok VPN. Nepoužívať swarm leave ako test.
 5. Overiť perzistenciu pred opätovným zapnutím replikácie, aby prípadnú stratu dát nezakrylo doručenie od peerov.
-6. Zaznamenať limitácie: conflict handling neimplementovaný; jeden manager nemá HA; lokálne volumes nemigrujú medzi hostmi.
+6. Zaznamenať limitácie: conflict handling v 0.6 vyžaduje runtime overenie; jeden manager nemá HA; lokálne volumes nemigrujú medzi hostmi.
 7. Aktualizovať PROJECT_STATE a PROJECT_LOG po skutočne vykonaných testoch a pripraviť obhajobu.
 
 ---
@@ -545,3 +545,7 @@ Implementované v pracovnej vetve: station_versions + Alembic 0002, deterministi
 - Voliteľný Swarm secrets override pre DB a sync token; existujúce heslá sa automaticky nerotujú, CRUD zostáva prístupný v dôveryhodnej sieti.
 - Voliteľný centralizovaný journald collector šiestich služieb; bez garancie úplnosti po dlhom výpadku, pri reconnecte duplicity možné. Neinštalovaný.
 - CI rozšírené o PostgreSQL a skutočný Chromium test tlačidla Delete, pridaný migration regression test a kontrola sync tokenu. Výsledky CI treba skontrolovať pred merge/deploy. Pozri docs/08-upgrade-0.6.md.
+
+
+### Etapa 4
+Multi-node integračný test troch HTTP procesov (nezávislé SQLite DB) kontroluje celý aplikačný partition/reconnect scenár, konflikty, checksum a mazanie. CI výsledky sledujte v PR #2. Fyzický Swarm a PostgreSQL volumes zostávajú na manuálne overenie. Deployment skript je kompatibilný so sudo checkoutom a odmieta starý image pred 0.6.

@@ -19,7 +19,7 @@ PowerShell príkazy vykonávajte vo Windows mimo SSH.
 Pred každým scenárom ukončite predchádzajúcu izoláciu a počkajte na vyprázdnenie outboxov.
 Používajte jedinečný prefix, napr. DSD-20261119-A; pri opakovaní ho zmeňte.
 Pri vytvorení stanice vyplňte kód podľa scenára, konektor CCS, výkon 50 kW a stav free.
-Zoznam staníc po zmene na inom uzle obnovte cez F5: UI periodicky obnovuje stav uzlov/outbox, nie zoznam staníc.
+Zoznam staníc po zmene na inom uzle obnovte cez F5: Od 0.6 UI periodicky obnovuje aj stanice a manifesty; v staršej verzii treba F5.
 Pri každom kroku overte badge node1/node2/node3, aby ste neupravovali nesprávny uzol.
 Na doručenie čakajte približne 15–30 sekúnd; je to testovací limit, nie garantované SLA.
 Ak zmena nepríde, zapíšte chybu a skontrolujte /sync/status a logy. Manuálny flush môže pomôcť diagnostike, ale nepreukazuje automatické doručenie.
@@ -183,8 +183,8 @@ PASS: duplicitné doručenie nevykoná operáciu druhýkrát.
 ## S7 – Súbežné zmeny rovnakého objektu (prieskumný, nie garantovaný)
 Po dokončení základných testov môžete počas izolácie zmeniť rovnakú stanicu na NODE1 aj NODE3 na rozdielne stavy.
 Po návrate zaznamenajte konečné stavy všetkých uzlov.
-Aktuálny kód nemá deterministické riešenie konfliktov ani verziovanie udalostí; výsledok môže závisieť od poradia doručenia a nemusí konvergovať.
-Neuvádzajte tento scenár ako úspešne vyriešený, kým nebude navrhnutý a overený conflict handling.
+Verzia 0.5.3 nemala deterministické riešenie konfliktov. Kandidát 0.6 porovnáva (version, writer, event_id); fyzický test konvergencie ešte treba vykonať.
+Neuvádzajte tento scenár ako runtime PASS, kým neprejde na všetkých troch VM.
 
 ## Protokol výsledkov
 | Test | Stav k 2026-11-19 | Doplniť dôkaz |

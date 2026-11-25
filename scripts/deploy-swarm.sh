@@ -25,7 +25,9 @@ else
     fi
   done
 fi
-git merge-base --is-ancestor "$sha" HEAD || { echo "Image SHA is not an ancestor of checked-out commit"; exit 1; }
+# sudo may run Git in a checkout owned by the operator. Scope trust to this directory only.
+git -c safe.directory="$PWD" merge-base --is-ancestor "$sha" HEAD || { echo "Image SHA is not an ancestor of checked-out commit"; exit 1; }
+git -c safe.directory="$PWD" cat-file -e "$sha:migrations/versions/20261125_0002_station_versions.py" || { echo "Refusing pre-0.6 image"; exit 1; }
 [[ "$(docker node ls --format '{{.Status}} {{.Availability}}' | grep -cx 'Ready Active')" == 3 ]] || {
   echo "Expected three Ready/Active Swarm hosts" >&2; exit 1;
 }

@@ -608,3 +608,8 @@ Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala po
 - Bezpečný koordinovaný deployment s read-only preflight a lokálnym backup skriptom; opt-in GitHub Actions deploy na self-hosted manager runner.
 - Voliteľný secrets overlay a autentifikácia inbound sync tokenom; centralizovaný Swarm log collector do journald.
 - Pridaný PostgreSQL CI job, Chromium UI regresný test, migračný test a test tokenu. Deploy, secrets provisioning, runner, collector a fyzické akceptačné testy zostávajú na tíme.
+
+
+### Etapa 4 – kontrola release a multi-node regresia
+- Opravený git safe.directory pri sudo deploy a odmietnutie image pred 0.6; overenie identity peer health.
+- Doplnený automatizovaný test troch samostatných HTTP procesov: CREATE, izolácia, lokálne zápisy, bezpečný flush, reconnect, konflikt, checksum, DELETE a tombstones. Test používa nezávislé SQLite databázy; nenahrádza reálny PostgreSQL Swarm test.
