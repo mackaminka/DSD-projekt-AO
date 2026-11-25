@@ -617,3 +617,14 @@ Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala po
 
 ## 2026-11-25 – 0.6.1 transport
 0.6.0 nasadené na troch VM, 6 staníc a zhodný manifest po obnove NODE2. Pripravená priama REST komunikácia cez Tailscale, host publish, konfigurovateľné adresy, kontrolný/deploy skript a regresné testy. Kandidát zatiaľ nenasadený; bez migrácií.
+
+
+## 2026-11-25 – overený runtime 0.6.1
+- Nasadený image SHA aee5c3b4eb371b8b84a9913296cfb6140b3cfb1d na troch VM. Po štarte NODE3 všetkých 6 služieb 1/1; NODE2 PublishMode=host. Pred a po upgrade 6 staníc, pending=0, rovnaký manifest be377d6e3d61e73058e97c6b47a5c154b1432fc324b1dfcf3fb8e03cd82c990b.
+- 0.6.0: po reconnecte NODE2 timeout z NODE1 cez VIP, tasks DNS aj priamu IP tasku. Tailscale ping 1 ms; HTTP cez Tailscale 20 ms, NODE3 overlay 50 ms. Výmena tasku NODE1 nepomohla; restart Dockeru NODE2 obnovil overlay. 0.6.1: priamy peer REST a host porty, overlay zostáva pre DB.
+- Samotné tailscale down na NODE2 spôsobilo asymetrickú izoláciu: NODE1/NODE3 nemohli dosiahnuť NODE2, ale NODE2 mohol dosiahnuť NODE1/NODE3 aj z kontajnera. Tailscale stopped, trasy na peer IP cez eth0 a gateway 172.20.224.1, HTTP 200 na oboch peer endpointoch, správne NODE*_URL. Pravdepodobná alternatívna cesta cez Windows Hyper-V NAT a hostiteľský Tailscale; Windows forwarding nebol priamo overený.
+- Úplnú izoláciu replikačnej komunikácie NODE2 sme dosiahli kombináciou tailscale down a blackhole routes pre NODE1/NODE3. Lokálne API/DB ostali dostupné. NODE1 pending=2 (OFFLINE-TEST-A, Vypadok node-2 C), NODE2 pending=2 (vypadok 2 D pre NODE1 a NODE3), NODE3 pending=0. OFFLINE-TEST-A mal 90 pokusov; outbox zachoval operáciu.
+- Po odstránení blackhole routes a tailscale up, bez ďalšieho restartu Dockeru, sa automaticky doručili operácie oboma smermi: NODE1 najprv 11, potom 12 staníc, NODE2 dočasne 2 pending, následne 12 staníc na každom uzle, pending=0, Cluster snapshot verified. Spoločný SHA-256: 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf.
+- NODE2 LAN 172.20.232.203 (dynamická, overiť po štarte); NODE1 172.20.239.16 je staršia známa adresa; NODE3 LAN treba zistiť. Tailscale IP nemeníme.
+- Na konci dňa používateľ VM vypol. Ide o posledný overený stav, nie živý monitoring. Pri ďalšom štarte overiť služby, health a manifest. Testy perzistencie/rebootu, kompletný S1/S2/S6/S7 protokol, central logging, secrets a runner nie sú jednotlivo doložené. Používateľ uviedol, že ostatné vykonané testy fungovali, bez presného protokolu.
+- Nedostatok deploy skriptu: pri prvom úspešnom HTTP/manifeste ešte NODE3 0/1, napriek Release verified. Neskôr potvrdené 1/1. Sprísniť finálnu kontrolu všetkých 6 služieb v ďalšej etape; dnes iba dokumentácia.

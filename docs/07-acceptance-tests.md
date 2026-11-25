@@ -213,3 +213,29 @@ Pred upgrade prejdite koordinovaný postup (všetky pending=0, rovnaké dáta, z
 
 
 Doplnenie 0.6: pred S6 použite kód a payload generovaný z nového API modelu. Po S7 skontrolujte aj integrity_ok=true a zhodu SHA-256 na troch uzloch. Ak ste zapli secure override, pri priamom POST /sync/apply pošlite X-BranchDesk-Sync; token neukazujte na slajdoch ani v logoch. Bežný CRUD nemá vyžadovať tento peer token. Overte centrálny journal a workflow iba ak ich tím skutočne nainštaloval.
+
+
+## Overený postup izolácie NODE2 (25.11.2026)
+Použiť LAN SSH alebo konzolu; pred odpojením overiť miestny dashboard na aktuálnej LAN IP (naposledy http://172.20.232.203:8002/dashboard). Iba tailscale down nestačí na úplnú izoláciu pri Hyper-V NAT. Na NODE2:
+```bash
+sudo tailscale down
+sudo ip route add blackhole 100.109.121.125/32
+sudo ip route add blackhole 100.99.126.103/32
+```
+Overiť z NODE2 aj z jeho API kontajnera, že HTTP na oba peery zlyhá, z NODE1 že NODE2 Tailscale health zlyhá. Vytvoriť rozdielne stanice a pozrieť /sync/status. Reálne testovanie izolácie prebehlo na NODE2, nie NODE3. Tento postup izoluje replikačné endpointy, nie všetku LAN komunikáciu.
+Obnova na NODE2:
+```bash
+sudo ip route del blackhole 100.109.121.125/32
+sudo ip route del blackhole 100.99.126.103/32
+sudo tailscale up
+```
+Na NODE1:
+```bash
+cd ~/DSD-projekt-AO
+python3 scripts/check-cluster.py --manifest --wait 240
+sudo docker stack services branchdesk
+```
+Nevynucovať restart Dockeru pri teste automatickej obnovy. Pri opakovanom add s existujúcou route alebo del pri chýbajúcej route skontrolovať ip route; IP musia zodpovedať peer konfigurácii.
+
+### Výsledok S3 – PASS, 25.11.2026
+Pri blackhole izolácii pending NODE1/NODE2/NODE3 = 2/2/0; po obnovení bez restartu 12/12/12 staníc, pending=0 na všetkých, zhodný SHA-256 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf. Staršie pokyny S3 pre tailscale down samotné sú nedostatočné pre úplnú izoláciu; pri 0.6.1 používať vyššie uvedený postup a priame IP (nie manager IP pre všetky porty). Ostatné testy bez samostatného protokolu neoznačujeme ako PASS.
