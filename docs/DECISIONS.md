@@ -191,3 +191,7 @@ Identita je UUIDv5 z globálne unikátneho station_code (rovnaký kód = rovnak�
 
 ## D019 – Koordinovaný upgrade a voliteľná prevádzková konfigurácia
 Pri prechode z neversionovaného protokolu sa zastavia všetky tri API až po zdravom preflight a zálohách; PostgreSQL volumes sa zachovajú. Image je pripnutý na SHA tag, deploy workflow je manuálne spúšťaný na dedikovanom manager runneri; živý deploy sa nespúšťa z push/PR. Secrets override je opt-in (existujúce DB heslo musí zodpovedať), centralizovaný collector neblokuje aplikácie pri výpadku managera. CRUD autentifikácia zostáva mimo rozsahu dôveryhodného labu.
+
+
+## D020 – Peer REST cez Tailscale a host porty
+Nahrádza interné peer DNS v Swarm konfigurácii, nie Swarm ani overlay. Dôvod: po VPN reconnecte NODE2 pretrvával timeout z NODE1 cez VIP aj task IP, priame HTTP cez Tailscale fungovalo. Host publish obíde aj ingress routing mesh. Každý API/DB pár ostáva na svojom označenom hostiteľovi, DB bez publikovaných portov, volumes a protokol nezmenené. Overiť reálny reconnect bez Docker restartu; lokálna overlay DB komunikácia môže byť stále ovplyvnená.

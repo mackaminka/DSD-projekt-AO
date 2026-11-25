@@ -42,7 +42,9 @@ jobs:
         env:
           IMAGE_SHA: ${{ inputs.image_sha }}
           SECURE: ${{ inputs.secure }}
-          BRANCHDESK_MANAGER_IP: ${{ vars.BRANCHDESK_MANAGER_IP || '100.109.121.125' }}
+          BRANCHDESK_NODE1_IP: ${{ vars.BRANCHDESK_NODE1_IP || vars.BRANCHDESK_MANAGER_IP || '100.109.121.125' }}
+          BRANCHDESK_NODE2_IP: ${{ vars.BRANCHDESK_NODE2_IP || '100.84.65.31' }}
+          BRANCHDESK_NODE3_IP: ${{ vars.BRANCHDESK_NODE3_IP || '100.99.126.103' }}
         run: |
           args=("$IMAGE_SHA" --backups-verified)
           if [[ "$SECURE" == "true" ]]; then args+=(--secure); fi
