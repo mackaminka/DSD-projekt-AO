@@ -183,3 +183,7 @@ spresňuje fyzické rozloženie D016. Sieť ostáva Tailscale priamo v Ubuntu VM
 tretí sa pridá worker joinom. Zhodný hypervízor ani klon nie sú podmienkou.
 Finálny stack a acceptance vyžadujú tri labelované hosty. Jeden manager
 nemá HA; výpadok Adamovho PC súčasne vyradí dva uzly.
+
+
+## D018 – Distribuované verzie staníc a tombstones
+Identita je UUIDv5 z globálne unikátneho station_code (rovnaký kód = rovnaká logická stanica; lokálne int ID zachované). Každá zmena má logickú verziu + writer + event_id; lexikograficky väčšia trojica vyhráva. Nejde o fyzický čas; súbežné zmeny majú deterministický tie-breaker. Po DELETE sa odstráni business riadok, ale metadata zostávajú ako tombstone; nová lokálna zmena rovnakého kódu použije vyššiu verziu. Staré záznamy majú neznámy pôvod legacy. PostgreSQL advisory lock / SQLite BEGIN IMMEDIATE serializujú lokálne zápisy a príjem. Manifest zahrňuje tombstones, verzie a globálne ID, nie lokálne číselné ID. Zámerne jednoduchý whole-record LWW; neexistuje automatické zlúčenie polí ani anti-entropy oprava starých divergencií. Všetky staré pending operácie musia byť doručené pred koordinovaným upgrade.

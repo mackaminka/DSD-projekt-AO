@@ -5,6 +5,21 @@ from app.main import app
 
 client = TestClient(app)
 
+from app.db import station_global_id
+
+def post_sync(path, json):
+    payload = json.copy()
+    # Existing tests model sequential create/delete, not duplicate version allocation.
+    payload["payload"] = {**payload["payload"], "_meta": {
+        "global_id": station_global_id(payload["entity_code"]),
+        "origin_node": payload["origin_node"],
+        "version": 2 if payload["operation_type"] == "DELETE" else 1,
+        "writer": payload["origin_node"],
+        "event_id": payload["operation_id"],
+    }}
+    return client.post(path, json=payload)
+
+
 
 def test_sync_status_endpoint() -> None:
     response = client.get("/sync/status")
@@ -63,7 +78,7 @@ def test_idempotent_sync_apply() -> None:
     }
 
     # 1. First delivery - should be applied
-    res1 = client.post("/sync/apply", json=sync_payload)
+    res1 = post_sync("/sync/apply", json=sync_payload)
     assert res1.status_code == 200
     assert res1.json()["status"] == "applied"
     assert res1.json()["operation_id"] == op_id
@@ -74,7 +89,7 @@ def test_idempotent_sync_apply() -> None:
     assert station_code in codes
 
     # 2. Duplicate delivery (same operation_id) - MUST BE IDEMPOTENT (no error, already_applied)
-    res2 = client.post("/sync/apply", json=sync_payload)
+    res2 = post_sync("/sync/apply", json=sync_payload)
     assert res2.status_code == 200
     assert res2.json()["status"] == "already_applied"
     assert res2.json()["operation_id"] == op_id
@@ -84,7 +99,7 @@ def test_sync_apply_delete() -> None:
     # First create a station via apply
     op_id_create = str(uuid.uuid4())
     station_code = f"To-Be-Deleted-{uuid.uuid4().hex[:6]}"
-    client.post(
+    post_sync(
         "/sync/apply",
         json={
             "operation_id": op_id_create,
@@ -103,7 +118,7 @@ def test_sync_apply_delete() -> None:
 
     # Now delete via sync apply
     op_id_delete = str(uuid.uuid4())
-    del_res = client.post(
+    del_res = post_sync(
         "/sync/apply",
         json={
             "operation_id": op_id_delete,
@@ -165,7 +180,7 @@ def test_simulated_network_isolation_keeps_local_working_and_blocks_sync() -> No
     assert client.get(f"/stations/{station_id}").status_code == 200
 
     # Inbound replication is unavailable while network-isolated.
-    blocked = client.post(
+    blocked = post_sync(
         "/sync/apply",
         json={
             "operation_id": str(uuid.uuid4()),

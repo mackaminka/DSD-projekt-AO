@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.api.health import router as health_router
-from app.db import get_db_connection, init_db
+from app.db import get_db_connection, init_db, lock_station_writes
 from app.models.simulation import IsolationRequest, IsolationStatus
 from app.models.station import StationCreate, StationResponse, StationStatusUpdate
 from app.models.sync import SyncApplyResponse, SyncOperationPayload, SyncStatusResponse
@@ -23,6 +24,8 @@ from app.services.sync import (
     apply_incoming_sync,
     flush_outbox,
     get_sync_status,
+    get_manifest,
+    get_peer_urls,
     record_outbox_operation,
 )
 from app.simulation import is_network_isolated, set_network_isolated
@@ -36,7 +39,7 @@ async def sync_background_worker() -> None:
         try:
             await flush_outbox()
         except Exception:
-            pass
+            logging.getLogger(__name__).exception("Background replication failed")
         await asyncio.sleep(5)
 
 
@@ -216,8 +219,9 @@ def get_stations() -> list[dict]:
         rows = conn.execute(
             text(
                 """
-                SELECT id, station_code, connector_type, status, max_power_kw
-                FROM charging_stations
+                SELECT s.id, s.station_code, s.connector_type, s.status, s.max_power_kw,
+                       v.global_id,v.origin_node,v.version
+                FROM charging_stations s JOIN station_versions v ON s.station_code=v.station_code
                 ORDER BY id
                 """
             )
@@ -238,8 +242,9 @@ def get_station(station_id: int) -> dict:
         row = conn.execute(
             text(
                 """
-                SELECT id, station_code, connector_type, status, max_power_kw
-                FROM charging_stations
+                SELECT s.id, s.station_code, s.connector_type, s.status, s.max_power_kw,
+                       v.global_id,v.origin_node,v.version
+                FROM charging_stations s JOIN station_versions v ON s.station_code=v.station_code
                 WHERE id = :station_id
                 """
             ),
@@ -270,6 +275,7 @@ def create_station(
 
     try:
         with get_db_connection() as conn:
+            lock_station_writes(conn)
             new_id = conn.execute(
                 text(
                     """
@@ -297,18 +303,18 @@ def create_station(
                 connection=conn,
             )
 
-            conn.commit()
-
             row = conn.execute(
                 text(
                     """
-                    SELECT id, station_code, connector_type, status, max_power_kw
-                    FROM charging_stations
+                    SELECT s.id, s.station_code, s.connector_type, s.status, s.max_power_kw,
+                           v.global_id,v.origin_node,v.version
+                    FROM charging_stations s JOIN station_versions v ON s.station_code=v.station_code
                     WHERE id = :station_id
                     """
                 ),
                 {"station_id": new_id},
             ).mappings().first()
+            conn.commit()
     except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -333,11 +339,13 @@ def update_station_status(
     init_db()
 
     with get_db_connection() as conn:
+        lock_station_writes(conn)
         row = conn.execute(
             text(
                 """
-                SELECT id, station_code, connector_type, status, max_power_kw
-                FROM charging_stations
+                SELECT s.id, s.station_code, s.connector_type, s.status, s.max_power_kw,
+                       v.global_id,v.origin_node,v.version
+                FROM charging_stations s JOIN station_versions v ON s.station_code=v.station_code
                 WHERE id = :station_id
                 """
             ),
@@ -376,6 +384,7 @@ def update_station_status(
             connection=conn,
         )
 
+        updated["version"] = row["version"] + 1
         conn.commit()
 
     background_tasks.add_task(flush_outbox)
@@ -391,6 +400,7 @@ def delete_station(
     init_db()
 
     with get_db_connection() as conn:
+        lock_station_writes(conn)
         station_code = conn.execute(
             text(
                 """
@@ -446,8 +456,39 @@ def sync_apply(op: SyncOperationPayload) -> dict:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Node is in simulated network isolation mode.",
         )
+    if op.target_node != os.getenv("NODE_ID", "node1"):
+        raise HTTPException(status_code=409, detail="Replication target does not match this node")
     init_db()
     return apply_incoming_sync(op)
+
+
+@app.get("/sync/manifest", tags=["sync"])
+def local_manifest() -> dict:
+    init_db()
+    return get_manifest(os.getenv("NODE_ID", "node1"))
+
+
+@app.get("/sync/manifests", tags=["sync"])
+async def cluster_manifests() -> dict:
+    local = local_manifest()
+    async with httpx.AsyncClient(timeout=3.0) as client:
+        async def fetch_peer(node, url):
+            if node == local["node_id"]:
+                return local
+            try:
+                response = await client.get(url + "/sync/manifest")
+                response.raise_for_status()
+                result = response.json()
+                if result.get("node_id") != node:
+                    raise ValueError("Unexpected node identity")
+                return result
+            except Exception:
+                return {"node_id":node, "unavailable":True}
+        nodes = await asyncio.gather(*(fetch_peer(n,u) for n,u in get_peer_urls().items()))
+    consistent = all(not n.get("unavailable") and n.get("network_mode") == "connected"
+                     and n.get("pending_operations") == 0
+                     and n.get("checksum") == local["checksum"] for n in nodes)
+    return {"consistent":consistent, "nodes":nodes}
 
 
 @app.post("/sync/flush", tags=["sync"])

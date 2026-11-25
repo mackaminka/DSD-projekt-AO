@@ -18,3 +18,6 @@ class StationStatusUpdate(BaseModel):
 
 class StationResponse(StationBase):
     id: int
+    global_id: str
+    origin_node: str
+    version: int

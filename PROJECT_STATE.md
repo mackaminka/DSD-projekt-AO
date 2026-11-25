@@ -532,3 +532,7 @@ variant. Finálny multi-host deployment je `docker/docker-stack.yml`.
 - GitHub Actions spúšťa testy aj pre PR; image publikuje iba main.
 - Aktuálna Tailscale IP NODE3 podľa výpisu 2026-11-24: 100.99.126.103. Tri Ready, šesť služieb 1/1; NODE1 health a stations 200. Historické IP v starších záznamoch nie sú aktuálnym návodom.
 - Zmeny pripravené na review, ešte nie nasadené ani runtime overené. Conflict handling, globálne ID, manifest, CD a centralizované logy zostávajú otvorené.
+
+
+### Etapa 2 – distribuovaná identita, verzie a manifesty (2026-11-25)
+Implementované v pracovnej vetve: station_versions + Alembic 0002, deterministické UUIDv5 podľa station_code, pôvod nových záznamov, logická verzia a tie-breaker (writer,event_id), tombstones, atomické metadata/outbox, validácia replikácie, /sync/manifest a /sync/manifests + UI. Pri starých záznamoch pôvod legacy (neznámy), verzia 0. Staré lokálne ID zostávajú. Zmeny vyžadujú koordinované nasadenie: pred migráciou všetky uzly connected, pending=0, rovnaké stanice, záloha všetkých DB, zastaviť všetky API; nepoužiť zmiešané verzie. Migrácia odmieta starý pending outbox, nič nemaže. Testy doplnené, výsledky CI zatiaľ neoverené. Centralizované logovanie a automatický deploy zostávajú ďalšou etapou.

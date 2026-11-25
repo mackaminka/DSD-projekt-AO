@@ -719,6 +719,13 @@
     </div>
   </div>
 
+  <section class="panel" style="max-width:1200px;margin:20px auto">
+    <div class="panel-title">Integrita distribuovaných dát (SHA-256)</div>
+    <p id="manifest-summary" role="status">Načítavam manifesty...</p>
+    <div id="manifest-nodes" style="display:grid;gap:8px;overflow-wrap:anywhere"></div>
+    <button class="action-btn" type="button" onclick="fetchManifests()">Porovnať uzly</button>
+    <a href="/sync/manifest" target="_blank" rel="noopener">Lokálny manifest (JSON)</a>
+  </section>
   <dialog id="delete-dialog" style="border:1px solid #475569;border-radius:12px;padding:24px;max-width:90vw;background:#172033;color:#f8fafc">
     <h3>Potvrdenie vymazania</h3>
     <p id="delete-question"></p>
@@ -890,7 +897,8 @@
                 <div class="station-specs">
                   <span class="spec-item">🔌 ${escapeHtml(s.connector_type)}</span>
                   <span class="spec-item">⚡ ${s.max_power_kw} kW</span>
-                  <span class="spec-item" style="color: #64748b;">ID: #${s.id}</span>
+                  <span class="spec-item" style="color: #64748b;">ID: #${s.id} · v${Number(s.version)} · pôvod: ${escapeHtml(s.origin_node)}</span>
+                  <span class="spec-item" title="Globálne ID">${escapeHtml(s.global_id)}</span>
                 </div>
               </div>
               <div class="station-actions">
@@ -1032,7 +1040,28 @@
         .replace(/"/g, '&quot;');
     }
 
+    async function fetchManifests() {
+      const summary = document.getElementById('manifest-summary');
+      const nodes = document.getElementById('manifest-nodes');
+      try {
+        const res = await fetch('/sync/manifests');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        summary.textContent = data.consistent ? 'Konzistentné: rovnaké dáta, verzie a tombstones; bez pending.' : 'Konzistencia nepotvrdená: rozdielne dáta, izolácia, nedostupnosť alebo pending.';
+        summary.style.color = data.consistent ? '#34d399' : '#fbbf24';
+        nodes.replaceChildren(...data.nodes.map(n => {
+          const el = document.createElement('div');
+          el.textContent = n.node_id + (n.unavailable ? ' — nedostupný' : ' — ' + n.record_count + ' záznamov | ' + n.tombstone_count + ' tombstones | pending: ' + n.pending_operations + ' | ' + n.network_mode + ' | ' + n.checksum);
+          return el;
+        }));
+      } catch (error) {
+        summary.textContent = 'Manifesty nedostupné: ' + error.message;
+        nodes.replaceChildren();
+      }
+    }
+
     // Init
+    fetchManifests();
     fetchSimulationStatus();
     fetchNodeStatuses();
     fetchStations();
@@ -1043,6 +1072,7 @@
       fetchSimulationStatus();
       fetchNodeStatuses();
       fetchSyncStatus();
+      fetchManifests();
     }, 5000);
   </script>
 </body>

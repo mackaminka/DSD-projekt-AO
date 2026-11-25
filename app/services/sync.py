@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 import json
+import hashlib
+import logging
 import os
 from typing import Any
 import uuid
@@ -8,9 +10,11 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from app.db import get_db_connection
+from app.db import get_db_connection, lock_station_writes, station_global_id, station_versions
 from app.models.sync import SyncOperationPayload
 from app.simulation import is_network_isolated
+
+logger = logging.getLogger(__name__)
 
 ALL_NODES = ["node1", "node2", "node3"]
 
@@ -22,6 +26,28 @@ def get_peer_urls() -> dict[str, str]:
         "node2": os.getenv("NODE2_URL", "http://127.0.0.1:8002"),
         "node3": os.getenv("NODE3_URL", "http://127.0.0.1:8003"),
     }
+
+
+def read_version(conn, code):
+    return conn.execute(
+        text("SELECT * FROM station_versions WHERE station_code=:code"), {"code":code}
+    ).mappings().first()
+
+
+def save_version(conn, code, meta, deleted):
+    values = {**meta, "station_code":code, "deleted":deleted}
+    conn.execute(text("""
+        INSERT INTO station_versions (station_code,global_id,origin_node,version,writer,event_id,deleted)
+        VALUES (:station_code,:global_id,:origin_node,:version,:writer,:event_id,:deleted)
+        ON CONFLICT (station_code) DO UPDATE SET
+          global_id=excluded.global_id, origin_node=excluded.origin_node,
+          version=excluded.version, writer=excluded.writer,
+          event_id=excluded.event_id, deleted=excluded.deleted
+    """), values)
+
+
+def version_key(meta):
+    return (meta["version"], meta["writer"], meta["event_id"])
 
 
 def record_outbox_operation(
@@ -44,6 +70,18 @@ def record_outbox_operation(
     conn = connection or get_db_connection()
 
     try:
+        if owns_connection:
+            lock_station_writes(conn)
+        current = read_version(conn, entity_code)
+        meta = {
+            "global_id": station_global_id(entity_code),
+            "origin_node": current["origin_node"] if current else origin_node,
+            "version": current["version"] + 1 if current else 1,
+            "writer": origin_node,
+            "event_id": str(uuid.uuid4()),
+        }
+        save_version(conn, entity_code, meta, operation_type == "DELETE")
+        payload = {**payload, "_meta": meta}
         for peer in peers:
             op_id = str(uuid.uuid4())
             op_ids.append(op_id)
@@ -89,6 +127,7 @@ def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
     now_iso = datetime.now(timezone.utc).isoformat()
 
     with get_db_connection() as conn:
+        lock_station_writes(conn)
         existing = conn.execute(
             text(
                 """
@@ -107,7 +146,11 @@ def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
                 "message": "Operation already applied previously (idempotent skip).",
             }
 
-        if op.operation_type == "UPSERT":
+        incoming = op.payload["_meta"]
+        current = read_version(conn, op.entity_code)
+        is_newer = current is None or version_key(incoming) > version_key(current)
+
+        if is_newer and op.operation_type == "UPSERT":
             station_code = op.entity_code
             connector_type = op.payload.get("connector_type", "Unknown")
             status_val = op.payload.get("status", "free")
@@ -162,7 +205,7 @@ def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
                     },
                 )
 
-        elif op.operation_type == "DELETE":
+        elif is_newer and op.operation_type == "DELETE":
             conn.execute(
                 text(
                     """
@@ -172,6 +215,9 @@ def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
                 ),
                 {"station_code": op.entity_code},
             )
+
+        if is_newer:
+            save_version(conn, op.entity_code, incoming, op.operation_type == "DELETE")
 
         conn.execute(
             text(
@@ -194,9 +240,9 @@ def apply_incoming_sync(op: SyncOperationPayload) -> dict[str, Any]:
         conn.commit()
 
     return {
-        "status": "applied",
+        "status": "applied" if is_newer else "stale_ignored",
         "operation_id": op.operation_id,
-        "message": f"Operation {op.operation_type} applied successfully.",
+        "message": f"Operation {op.operation_type} processed; newer={is_newer}.",
     }
 
 
@@ -230,7 +276,7 @@ async def flush_outbox() -> dict[str, int]:
     distinct_targets = {row["target_node"] for row in pending_rows}
     online_peers: set[str] = set()
 
-    async with httpx.AsyncClient(timeout=0.25) as probe_client:
+    async with httpx.AsyncClient(timeout=2.0) as probe_client:
         for target in distinct_targets:
             base_url = peer_urls.get(target)
             if not base_url:
@@ -240,7 +286,9 @@ async def flush_outbox() -> dict[str, int]:
                 response = await probe_client.get(f"{base_url}/health")
                 if response.status_code == 200:
                     health_data = response.json()
-                    if health_data.get("network_mode") != "isolated":
+                    if (health_data.get("node_id") == target
+                            and health_data.get("database") == "ok"
+                            and health_data.get("network_mode") != "isolated"):
                         online_peers.add(target)
             except Exception:
                 pass
@@ -248,7 +296,7 @@ async def flush_outbox() -> dict[str, int]:
     delivered_count = 0
     failed_count = 0
 
-    async with httpx.AsyncClient(timeout=0.6) as client:
+    async with httpx.AsyncClient(timeout=5.0) as client:
         for row in pending_rows:
             op_id = row["operation_id"]
             target_node = row["target_node"]
@@ -293,6 +341,10 @@ async def flush_outbox() -> dict[str, int]:
                     raise RuntimeError(
                         f"HTTP {response.status_code}: {response.text[:100]}"
                     )
+
+                result = response.json()
+                if result.get("operation_id") != op_id or result.get("status") not in {"applied", "already_applied", "stale_ignored"}:
+                    raise RuntimeError("Invalid replication acknowledgement")
 
                 with get_db_connection() as conn:
                     conn.execute(
@@ -371,3 +423,25 @@ def get_sync_status(current_node: str) -> dict[str, Any]:
         "applied_count": applied_count,
         "pending_operations": recent_pending,
     }
+
+
+def get_manifest(node_id: str) -> dict:
+    """Canonical replica state, including tombstones; excludes local numeric IDs."""
+    with get_db_connection() as conn:
+        rows = [dict(row) for row in conn.execute(text("""
+            SELECT v.station_code,v.global_id,v.origin_node,v.version,v.writer,v.event_id,v.deleted,
+                   s.connector_type,s.status,s.max_power_kw
+            FROM station_versions v LEFT JOIN charging_stations s ON s.station_code=v.station_code
+            ORDER BY v.station_code
+        """)).mappings().all()]
+        pending = conn.execute(text("SELECT COUNT(*) FROM sync_outbox WHERE status='pending'")).scalar_one()
+    rows.sort(key=lambda row: row["station_code"])
+    for row in rows:
+        row["deleted"] = bool(row["deleted"])
+    encoded = json.dumps(rows, sort_keys=True, ensure_ascii=False, separators=(",",":")).encode("utf-8")
+    return {"node_id":node_id, "record_count":sum(not row["deleted"] for row in rows),
+            "tombstone_count":sum(row["deleted"] for row in rows),
+            "pending_operations":pending, "checksum_algorithm":"SHA-256",
+            "checksum":hashlib.sha256(encoded).hexdigest(),
+            "network_mode":"isolated" if is_network_isolated() else "connected",
+            "records":rows}

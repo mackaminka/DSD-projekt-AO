@@ -597,3 +597,8 @@ Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala po
 - Oprava Delete UI pre apostrofy a prehliadače blokujúce confirm().
 - API Docker healthcheck v Swarm stacku; PR testy bez publikácie image.
 - Aktualizácia aktuálnej IP NODE3 na 100.99.126.103 v návodoch. Runtime overenie po nasadení ešte neprebehlo.
+
+
+## 2026-11-25 – Variant 2, etapa 2
+- Distribuovaná identita UUIDv5, pôvod, logické verzie, deterministický výber víťaznej operácie, tombstones a manifest SHA-256 vrátane metadát.
+- Doplnené regresné testy konfliktov, starých UPSERT po DELETE, idempotencie a kontroly cieľového uzla. Runtime/CI výsledky zatiaľ nepotvrdené.

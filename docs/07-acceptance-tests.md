@@ -206,3 +206,7 @@ Nepoužívajte down -v, volume prune, swarm leave ani mazanie DB volume ako sú�
 - Aplikačná simulácia: app/simulation.py, app/main.py (/simulation/isolation a /sync/apply), app/services/sync.py (flush_outbox).
 - Tailscale down/up: https://tailscale.com/docs/reference/tailscale-cli
 - Swarm pri výpadku uzla: https://docs.docker.com/engine/swarm/admin_guide/
+
+
+## Doplnok pre verziovanú aplikáciu
+Pred upgrade prejdite koordinovaný postup (všetky pending=0, rovnaké dáta, zálohy všetkých DB, žiadny zmiešaný starý/nový runtime). Po upgrade S6 payload musí obsahovať _meta (global_id vypočítaný UUIDv5 z "branchdesk:station:" + entity_code cez uuid.NAMESPACE_URL; origin_node, version=1, writer=origin_node, event_id=UUID). Pre S7 izolujte uzol, zmeňte rovnakú stanicu na dvoch uzloch, obnovte sieť, porovnajte /sync/manifests. Vyššia logická verzia vyhráva, pri rovnakej verzii vyšší writer. Test oneskoreného UPSERT po DELETE: /sync/apply s nižšou verziou musí vrátiť stale_ignored, záznam sa nesmie vrátiť. Pri kroku 9 obhajoby ukážte /sync/manifest vrátane records, global_id, version a checksum, potom dashboard panel troch hashov. Staré pending nesmú byť vymazané kvôli migrácii.

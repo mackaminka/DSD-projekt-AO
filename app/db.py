@@ -1,8 +1,11 @@
 import os
+import uuid
 from pathlib import Path
 import time
 
 from sqlalchemy import (
+    BigInteger,
+    Boolean,
     Column,
     Integer,
     MetaData,
@@ -29,6 +32,18 @@ charging_stations = Table(
     Column("connector_type", String(255), nullable=False),
     Column("status", String(50), nullable=False),
     Column("max_power_kw", Integer, nullable=False),
+)
+
+station_versions = Table(
+    "station_versions",
+    metadata,
+    Column("station_code", String(255), primary_key=True),
+    Column("global_id", String(36), unique=True, nullable=False),
+    Column("origin_node", String(50), nullable=False),
+    Column("version", BigInteger, nullable=False),
+    Column("writer", String(50), nullable=False),
+    Column("event_id", String(36), nullable=False),
+    Column("deleted", Boolean, nullable=False),
 )
 
 sync_outbox = Table(
@@ -102,6 +117,35 @@ def get_db_connection() -> Connection:
     return get_engine().connect()
 
 
+def station_global_id(code: str) -> str:
+    """Stable UUID for the globally unique natural station code."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "branchdesk:station:" + code))
+
+
+def lock_station_writes(conn: Connection) -> None:
+    """Serialize station mutations, inbox deduplication and version allocation."""
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("SELECT pg_advisory_xact_lock(724031)"))
+    elif conn.dialect.name == "sqlite":
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+    else:
+        raise RuntimeError("Unsupported database for station transaction")
+
+
+def backfill_station_versions(conn: Connection) -> None:
+    rows = conn.execute(text("""
+        SELECT s.station_code FROM charging_stations s
+        LEFT JOIN station_versions v ON v.station_code = s.station_code
+        WHERE v.station_code IS NULL
+    """)).scalars().all()
+    for code in rows:
+        conn.execute(station_versions.insert().values(
+            station_code=code, global_id=station_global_id(code),
+            origin_node="legacy", version=0, writer="", event_id="",
+            deleted=False,
+        ))
+
+
 def check_database() -> bool:
     """Return True when the configured database accepts a simple query."""
     try:
@@ -125,11 +169,15 @@ def init_db(max_attempts: int = 1, retry_delay_seconds: float = 1.0) -> None:
             metadata.create_all(engine)
 
             with engine.begin() as conn:
+                lock_station_writes(conn)
                 count = conn.execute(
                     select(func.count()).select_from(charging_stations)
                 ).scalar_one()
 
-                if count == 0:
+                history = sum(conn.execute(select(func.count()).select_from(table)).scalar_one()
+                              for table in (station_versions, sync_outbox, applied_operations))
+                # Never re-seed after all stations have been deleted.
+                if count == 0 and history == 0:
                     conn.execute(
                         charging_stations.insert(),
                         [
@@ -147,6 +195,7 @@ def init_db(max_attempts: int = 1, retry_delay_seconds: float = 1.0) -> None:
                             },
                         ],
                     )
+                backfill_station_versions(conn)
             return
         except OperationalError as exc:
             last_error = exc
