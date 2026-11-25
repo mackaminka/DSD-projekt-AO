@@ -1,0 +1,69 @@
+# Optional secure override: provision external secrets first.
+version: "3.8"
+services:
+  node1:
+    environment:
+      DATABASE_URL: ""
+      DATABASE_URL_FILE: /run/secrets/db_url
+      SYNC_TOKEN_FILE: /run/secrets/sync_token
+    secrets:
+      - source: branchdesk_node1_db_url
+        target: db_url
+      - source: branchdesk_sync_token
+        target: sync_token
+  node1-db:
+    environment:
+      POSTGRES_PASSWORD: ""
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: branchdesk_node1_db_password
+        target: db_password
+  node2:
+    environment:
+      DATABASE_URL: ""
+      DATABASE_URL_FILE: /run/secrets/db_url
+      SYNC_TOKEN_FILE: /run/secrets/sync_token
+    secrets:
+      - source: branchdesk_node2_db_url
+        target: db_url
+      - source: branchdesk_sync_token
+        target: sync_token
+  node2-db:
+    environment:
+      POSTGRES_PASSWORD: ""
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: branchdesk_node2_db_password
+        target: db_password
+  node3:
+    environment:
+      DATABASE_URL: ""
+      DATABASE_URL_FILE: /run/secrets/db_url
+      SYNC_TOKEN_FILE: /run/secrets/sync_token
+    secrets:
+      - source: branchdesk_node3_db_url
+        target: db_url
+      - source: branchdesk_sync_token
+        target: sync_token
+  node3-db:
+    environment:
+      POSTGRES_PASSWORD: ""
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: branchdesk_node3_db_password
+        target: db_password
+secrets:
+  branchdesk_node1_db_url:
+    external: true
+  branchdesk_node1_db_password:
+    external: true
+  branchdesk_node2_db_url:
+    external: true
+  branchdesk_node2_db_password:
+    external: true
+  branchdesk_node3_db_url:
+    external: true
+  branchdesk_node3_db_password:
+    external: true
+  branchdesk_sync_token:
+    external: true

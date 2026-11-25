@@ -8,7 +8,7 @@ Pôvodné úplné znenie školského zadania nebolo pri tejto aktualizácii dost
 |---|---|---|---|
 | NODE1 | 100.109.121.125 | manager | http://100.109.121.125:8001/dashboard |
 | NODE2 | 100.84.65.31 | worker | http://100.109.121.125:8002/dashboard |
-| NODE3 | 100.75.172.119 | worker | http://100.109.121.125:8003/dashboard |
+| NODE3 | 100.99.126.103 | worker | http://100.109.121.125:8003/dashboard |
 
 Stará adresa NODE3 100.124.189.102 sa už nesmie používať pre join/data path.
 Na klientskom Windows musí byť Tailscale v spoločnom tailnete; Ubuntu VM a Windows sú samostatné zariadenia.
@@ -19,7 +19,7 @@ PowerShell príkazy vykonávajte vo Windows mimo SSH.
 Pred každým scenárom ukončite predchádzajúcu izoláciu a počkajte na vyprázdnenie outboxov.
 Používajte jedinečný prefix, napr. DSD-20261119-A; pri opakovaní ho zmeňte.
 Pri vytvorení stanice vyplňte kód podľa scenára, konektor CCS, výkon 50 kW a stav free.
-Zoznam staníc po zmene na inom uzle obnovte cez F5: UI periodicky obnovuje stav uzlov/outbox, nie zoznam staníc.
+Zoznam staníc po zmene na inom uzle obnovte cez F5: Od 0.6 UI periodicky obnovuje aj stanice a manifesty; v staršej verzii treba F5.
 Pri každom kroku overte badge node1/node2/node3, aby ste neupravovali nesprávny uzol.
 Na doručenie čakajte približne 15–30 sekúnd; je to testovací limit, nie garantované SLA.
 Ak zmena nepríde, zapíšte chybu a skontrolujte /sync/status a logy. Manuálny flush môže pomôcť diagnostike, ale nepreukazuje automatické doručenie.
@@ -96,7 +96,7 @@ Nepoužite v tomto tuneli Tailscale IP. Pred vypnutím VPN musí fungovať konzo
 ```bash
 sudo tailscale down
 ```
-5. NODE1: curl na http://100.75.172.119:8003/health musí zlyhať; NODE1/NODE2 zostávajú funkčné.
+5. NODE1: curl na http://100.99.126.103:8003/health musí zlyhať; NODE1/NODE2 zostávajú funkčné.
 6. Na miestnom http://localhost:18003/dashboard obnovte stránku a overte node3. Vytvorte DSD-20261119-A-REAL3 a overte lokálne uloženie/pending. Nesmie byť na NODE1/NODE2.
 7. Na NODE1 vytvorte iný kód DSD-20261119-A-REAL1. NODE2 ho dostane, NODE3 zatiaľ nie. Overte pending na NODE1.
 8. Po chvíli môže manager ukazovať NODE3 Down. Už spustené lokálne kontajnery majú zostať dostupné. Stav 1/1 na manageri nemusí hneď odrážať výpadok.
@@ -105,7 +105,7 @@ sudo tailscale down
 sudo tailscale up
 tailscale ip -4
 ```
-Očakávaná IP zostáva 100.75.172.119; žiadny nový swarm join.
+Očakávaná IP zostáva 100.99.126.103; žiadny nový swarm join.
 10. Počkajte na Ready/Active, health a synchronizáciu oboch kódov na všetkých uzloch; pending_count má klesnúť na 0.
 PASS: reálne nedostupná VPN cesta, pokračujúca lokálna práca a automatické dobehnutie oboma smermi.
 Ak lokálny dashboard po down nefunguje, netvrďte, že offline práca prešla. Obnovte VPN z konzoly a zapíšte konkrétnu chybu; môže zlyhať miestny ingress alebo lokálna API–DB cesta.
@@ -183,8 +183,8 @@ PASS: duplicitné doručenie nevykoná operáciu druhýkrát.
 ## S7 – Súbežné zmeny rovnakého objektu (prieskumný, nie garantovaný)
 Po dokončení základných testov môžete počas izolácie zmeniť rovnakú stanicu na NODE1 aj NODE3 na rozdielne stavy.
 Po návrate zaznamenajte konečné stavy všetkých uzlov.
-Aktuálny kód nemá deterministické riešenie konfliktov ani verziovanie udalostí; výsledok môže závisieť od poradia doručenia a nemusí konvergovať.
-Neuvádzajte tento scenár ako úspešne vyriešený, kým nebude navrhnutý a overený conflict handling.
+Verzia 0.5.3 nemala deterministické riešenie konfliktov. Kandidát 0.6 porovnáva (version, writer, event_id); fyzický test konvergencie ešte treba vykonať.
+Neuvádzajte tento scenár ako runtime PASS, kým neprejde na všetkých troch VM.
 
 ## Protokol výsledkov
 | Test | Stav k 2026-11-19 | Doplniť dôkaz |
@@ -206,3 +206,10 @@ Nepoužívajte down -v, volume prune, swarm leave ani mazanie DB volume ako sú�
 - Aplikačná simulácia: app/simulation.py, app/main.py (/simulation/isolation a /sync/apply), app/services/sync.py (flush_outbox).
 - Tailscale down/up: https://tailscale.com/docs/reference/tailscale-cli
 - Swarm pri výpadku uzla: https://docs.docker.com/engine/swarm/admin_guide/
+
+
+## Doplnok pre verziovanú aplikáciu
+Pred upgrade prejdite koordinovaný postup (všetky pending=0, rovnaké dáta, zálohy všetkých DB, žiadny zmiešaný starý/nový runtime). Po upgrade S6 payload musí obsahovať _meta (global_id vypočítaný UUIDv5 z "branchdesk:station:" + entity_code cez uuid.NAMESPACE_URL; origin_node, version=1, writer=origin_node, event_id=UUID). Pre S7 izolujte uzol, zmeňte rovnakú stanicu na dvoch uzloch, obnovte sieť, porovnajte /sync/manifests. Vyššia logická verzia vyhráva, pri rovnakej verzii vyšší writer. Test oneskoreného UPSERT po DELETE: /sync/apply s nižšou verziou musí vrátiť stale_ignored, záznam sa nesmie vrátiť. Pri kroku 9 obhajoby ukážte /sync/manifest vrátane records, global_id, version a checksum, potom dashboard panel troch hashov. Staré pending nesmú byť vymazané kvôli migrácii.
+
+
+Doplnenie 0.6: pred S6 použite kód a payload generovaný z nového API modelu. Po S7 skontrolujte aj integrity_ok=true a zhodu SHA-256 na troch uzloch. Ak ste zapli secure override, pri priamom POST /sync/apply pošlite X-BranchDesk-Sync; token neukazujte na slajdoch ani v logoch. Bežný CRUD nemá vyžadovať tento peer token. Overte centrálny journal a workflow iba ak ich tím skutočne nainštaloval.

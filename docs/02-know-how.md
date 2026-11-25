@@ -530,3 +530,11 @@ revision, aby všetky tri PostgreSQL databázy prešli rovnakým postupom.
 - Aktuálny model má jeden manager, lokálne DB volumes a placement constraints. Neposkytuje HA riadenia ani automatickú migráciu DB dát na iný host.
 
 Presné príkazy a očakávané výsledky: [07 – manuálne testy](07-acceptance-tests.md).
+
+
+## Distribuované ID, logické hodiny a integrita
+UUIDv5 je deterministické UUID: rovnaký station_code vytvorí rovnaký global_id aj na inom uzle. Logická verzia sa pri lokálnej zmene zvýši; pri konflikte sa porovná (version, writer, event_id), nie čas na PC. Tombstone drží verziu DELETE aj po fyzickom odstránení stanice. Stará operácia sa potvrdí ako stale_ignored a neprepíše novší stav. Manifest zoradí záznamy podľa kódu a vypočíta SHA-256 z kanonického JSON vrátane verzií a tombstones. Rovnaký hash je dôkaz rovnakého snímku, nie garantovaný transakčný snapshot celého clustra.
+
+
+## Bezpečný upgrade a centralizované logovanie
+CI testuje SQLite aj PostgreSQL, Chromium overuje Delete UI. CD workflow používa dôveryhodného self-hosted runnera na Swarm manageri a explicitné potvrdenie záloh. Docker Secrets poskytujú súbory v /run/secrets; POSTGRES_PASSWORD_FILE neotáča heslo existujúcej DB. Sync token sa posiela len peer API v hlavičke X-BranchDesk-Sync. Collector spája logy šiestich služieb do managerovho journald, pri výpadkoch nebráni lokálnemu chodu; opakovaný zber môže duplikovať riadky.

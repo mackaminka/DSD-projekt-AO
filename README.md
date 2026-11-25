@@ -17,11 +17,11 @@ Projekt používa názov **BranchDesk**; aktuálna implementovaná demo doména 
 |---|---|---|---|
 | branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
 | branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
-| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+| branchdesk-node3 | 100.99.126.103 | worker | 29.9.3 |
 
 Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
 Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
-NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
+NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.99.126.103.
 Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
 Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
 
@@ -199,3 +199,7 @@ Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom push
 - `docs/05-vm-provisioning.md` – overený Hyper-V klon, čistá VM a postupný dvojuzlový Swarm
 - `docs/PROJECT_LOG.md` – chronologická história
 - `docs/DECISIONS.md` – architektonické rozhodnutia
+
+
+## Kandidát 0.6 – dokončenie variantu 2
+Distribuované UUIDv5, logické verzie, deterministické konflikty, tombstones, manifesty a SHA-256 porovnanie, opravené mazanie, API healthcheck, voliteľné Docker Secrets a centralizované logovanie. Nasadenie novej verzie je koordinované (staré pending=0, všetky DB zálohované, zastavené zápisy). Presný postup: [08 – upgrade 0.6](docs/08-upgrade-0.6.md). Príprava kódu nie je potvrdením živého nasadenia.

@@ -591,3 +591,25 @@ Pridaný docs/07-acceptance-tests.md: S0 health; S1 CRUD; S2 UI izolácia; S3 re
 Tlačidlo je aplikačná simulácia, nie fyzická partition. Na bežný test výpadku nepoužívať swarm leave/drain.
 Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala postup oproti implementácii a odkazy/konzistentnosť dokumentácie; runtime testy ani pytest neopakovala (iba dokumentačné zmeny).
 Žiadne tokeny, prihlasovacie URL ani nové credentials neboli zapísané.
+
+
+## 2026-11-25 – Variant 2, etapa 1
+- Oprava Delete UI pre apostrofy a prehliadače blokujúce confirm().
+- API Docker healthcheck v Swarm stacku; PR testy bez publikácie image.
+- Aktualizácia aktuálnej IP NODE3 na 100.99.126.103 v návodoch. Runtime overenie po nasadení ešte neprebehlo.
+
+
+## 2026-11-25 – Variant 2, etapa 2
+- Distribuovaná identita UUIDv5, pôvod, logické verzie, deterministický výber víťaznej operácie, tombstones a manifest SHA-256 vrátane metadát.
+- Doplnené regresné testy konfliktov, starých UPSERT po DELETE, idempotencie a kontroly cieľového uzla. Runtime/CI výsledky zatiaľ nepotvrdené.
+
+
+## 2026-11-25 – Variant 2, etapa 3
+- Bezpečný koordinovaný deployment s read-only preflight a lokálnym backup skriptom; opt-in GitHub Actions deploy na self-hosted manager runner.
+- Voliteľný secrets overlay a autentifikácia inbound sync tokenom; centralizovaný Swarm log collector do journald.
+- Pridaný PostgreSQL CI job, Chromium UI regresný test, migračný test a test tokenu. Deploy, secrets provisioning, runner, collector a fyzické akceptačné testy zostávajú na tíme.
+
+
+### Etapa 4 – kontrola release a multi-node regresia
+- Opravený git safe.directory pri sudo deploy a odmietnutie image pred 0.6; overenie identity peer health.
+- Doplnený automatizovaný test troch samostatných HTTP procesov: CREATE, izolácia, lokálne zápisy, bezpečný flush, reconnect, konflikt, checksum, DELETE a tombstones. Test používa nezávislé SQLite databázy; nenahrádza reálny PostgreSQL Swarm test.

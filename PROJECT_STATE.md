@@ -13,9 +13,11 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.5.3 – trojuzlový Swarm nasadený, health overený; čakajú akceptačné testy**
+**0.6.0 candidate – rozšírenia variantu 2 v pracovnej vetve; bežiaci Swarm zostáva na 0.5.3 do koordinovaného nasadenia**
 
-Aktualizované: **2026-11-19**
+Aktualizované: **2026-11-25**
+
+**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; živé nasadenie nebolo vykonané.
 
 ## Overený multi-host stav – 2026-11-19
 
@@ -23,11 +25,11 @@ Aktualizované: **2026-11-19**
 |---|---|---|---|
 | branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
 | branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
-| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+| branchdesk-node3 | 100.99.126.103 | worker | 29.9.3 |
 
 Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
 Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
-NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
+NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.99.126.103.
 Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
 Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
 
@@ -60,7 +62,7 @@ Private GHCR vyžaduje účet s prístupom k balíku a PAT classic read:packages
 - [ ] S4 výpadok VM a retry po reštarte odosielateľa
 - [ ] S5 perzistencia stanice aj outboxu po výmene DB kontajnera
 - [ ] S6 idempotencia cez API
-- [ ] vyriešenie súbežných konfliktov (aktuálna limitácia)
+- [ ] runtime overenie súbežných konfliktov (implementované v 0.6)
 
 Presný postup: [07 – Manuálne akceptačné testy](docs/07-acceptance-tests.md).
 S0 deployment/health je potvrdený ľuďmi z výstupov v chate. AI vykonala kontrolu dokumentácie a kódu, nie runtime testy na VM.
@@ -136,7 +138,7 @@ Offline práca, durable outbox, retry a idempotencia sú implementované. Ich sp
 - [x] idempotentné prijatie operácií
 - [x] UI/API mechanizmus simulovanej sieťovej izolácie uzla
 - [ ] offline node + reconnect manuálne overené na reálnom Compose
-- [ ] conflict handling
+- [x] conflict handling – implementované v kandidátovi 0.6, runtime neoverené
 - [x] health/dashboard panel
 - [x] NODE1 Ubuntu VM pripravená s Docker Engine
 - [x] Docker Desktop pripravený na Windows notebooku
@@ -148,9 +150,9 @@ Offline práca, durable outbox, retry a idempotencia sú implementované. Ich sp
 - [ ] reálna REST synchronizácia medzi tromi hostmi overená
 - [x] dedikovaný `docker/docker-stack.yml` je finálny Swarm deployment (D016)
 - [x] GitHub Actions workflow na publikovanie image do GHCR
-- [ ] centralizované logovanie
+- [x] centralizované logovanie – voliteľný collector na managerovi; inštalácia a test otvorené
 - [x] CI: automatický Docker build/push workflow do GHCR
-- [ ] CD: automatický deploy na Swarm
+- [x] CD: koordinovaný deploy skript + manuálny workflow; runner a runtime test otvorené
 
 Docker Compose teraz obsahuje 6 služieb: NODE1/NODE2/NODE3 a ku každému
 samostatný PostgreSQL kontajner. Produkčný Docker runtime používa PostgreSQL.
@@ -425,7 +427,7 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 3. Vykonať S1–S6 podľa [akceptačného postupu](docs/07-acceptance-tests.md); ukladať výsledky a dôkazy.
 4. Tlačidlo používať pre aplikačnú simuláciu, tailscale down/up pre reálny výpadok VPN. Nepoužívať swarm leave ako test.
 5. Overiť perzistenciu pred opätovným zapnutím replikácie, aby prípadnú stratu dát nezakrylo doručenie od peerov.
-6. Zaznamenať limitácie: conflict handling neimplementovaný; jeden manager nemá HA; lokálne volumes nemigrujú medzi hostmi.
+6. Zaznamenať limitácie: conflict handling v 0.6 vyžaduje runtime overenie; jeden manager nemá HA; lokálne volumes nemigrujú medzi hostmi.
 7. Aktualizovať PROJECT_STATE a PROJECT_LOG po skutočne vykonaných testoch a pripraviť obhajobu.
 
 ---
@@ -524,3 +526,26 @@ node. Bežná administrácia VM prebieha cez SSH, nie cez Hyper-V konzolu.
 
 `docker/docker-compose.node.yml` ostáva iba ako pomocný standalone/diagnostický
 variant. Finálny multi-host deployment je `docker/docker-stack.yml`.
+
+
+## 2026-11-25 – príprava rozšírení variantu 2
+- Opravené mazanie v dashboarde: HTML dialog, event delegation, bez interpolácie názvu do JavaScriptu. Stav a chybové hlášky sú escapované.
+- Swarm API služby majú Docker healthcheck kontrolujúci aj DB. Pri dlhšom výpadku DB môže Swarm API obnoviť; testovať offline scenár oddelene.
+- GitHub Actions spúšťa testy aj pre PR; image publikuje iba main.
+- Aktuálna Tailscale IP NODE3 podľa výpisu 2026-11-24: 100.99.126.103. Tri Ready, šesť služieb 1/1; NODE1 health a stations 200. Historické IP v starších záznamoch nie sú aktuálnym návodom.
+- Zmeny pripravené na review, ešte nie nasadené ani runtime overené. Conflict handling, globálne ID, manifest, CD a centralizované logy zostávajú otvorené.
+
+
+### Etapa 2 – distribuovaná identita, verzie a manifesty (2026-11-25)
+Implementované v pracovnej vetve: station_versions + Alembic 0002, deterministické UUIDv5 podľa station_code, pôvod nových záznamov, logická verzia a tie-breaker (writer,event_id), tombstones, atomické metadata/outbox, validácia replikácie, /sync/manifest a /sync/manifests + UI. Pri starých záznamoch pôvod legacy (neznámy), verzia 0. Staré lokálne ID zostávajú. Zmeny vyžadujú koordinované nasadenie: pred migráciou všetky uzly connected, pending=0, rovnaké stanice, záloha všetkých DB, zastaviť všetky API; nepoužiť zmiešané verzie. Migrácia odmieta starý pending outbox, nič nemaže. Testy doplnené, výsledky CI zatiaľ neoverené. Centralizované logovanie a automatický deploy zostávajú ďalšou etapou.
+
+
+### Etapa 3 – prevádzka a bezpečnosť (2026-11-25)
+- Pripravený koordinovaný deploy skript so SHA tagom, read-only preflight, lokálny backup skript, GitHub workflow pre dôveryhodný self-hosted runner. Runner sa neregistroval; živý deploy nevykonaný.
+- Voliteľný Swarm secrets override pre DB a sync token; existujúce heslá sa automaticky nerotujú, CRUD zostáva prístupný v dôveryhodnej sieti.
+- Voliteľný centralizovaný journald collector šiestich služieb; bez garancie úplnosti po dlhom výpadku, pri reconnecte duplicity možné. Neinštalovaný.
+- CI rozšírené o PostgreSQL a skutočný Chromium test tlačidla Delete, pridaný migration regression test a kontrola sync tokenu. Výsledky CI treba skontrolovať pred merge/deploy. Pozri docs/08-upgrade-0.6.md.
+
+
+### Etapa 4
+Multi-node integračný test troch HTTP procesov (nezávislé SQLite DB) kontroluje celý aplikačný partition/reconnect scenár, konflikty, checksum a mazanie. CI výsledky sledujte v PR #2. Fyzický Swarm a PostgreSQL volumes zostávajú na manuálne overenie. Deployment skript je kompatibilný so sudo checkoutom a odmieta starý image pred 0.6.
