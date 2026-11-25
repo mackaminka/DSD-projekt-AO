@@ -13,11 +13,11 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.6.1 candidate – priame Tailscale peer URL a host porty; živý Swarm 0.6.0 overený**
+**0.6.1 – nasadená a overená; VM po testovaní vypnuté**
 
 Aktualizované: **2026-11-25**
 
-**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; 0.6.0 bolo nasadené a overené 25.11.; kandidát 0.6.1 zatiaľ nenasadený. Čítajte [09 – priama Tailscale komunikácia](docs/09-direct-tailscale.md).
+**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; 0.6.0 bolo nasadené a overené 25.11.; 0.6.1 nasadený a overený vrátane reconnectu. Čítajte [09 – priama Tailscale komunikácia](docs/09-direct-tailscale.md).
 
 ## Overený multi-host stav – 2026-11-19
 
@@ -51,14 +51,14 @@ curl --max-time 10 http://100.99.126.103:8003/health
 ```
 Existujúci cluster netreba znovu inicializovať, pripájať ani vytvárať jeho siete.
 Aktualizácia iba dokumentácie nevyžaduje nový deploy ani image pull.
-Nové nasadenie aplikácie používa sudo docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk.
+Nové nasadenie používa koordinovaný scripts/deploy-swarm.sh po zálohách; samotná dokumentácia nevyžaduje deploy.
 Git clone/gh auth a docker pull/docker login sú rôzne operácie; registry login aj pull/deploy vykonávať v rovnakom sudo kontexte.
 Private GHCR vyžaduje účet s prístupom k balíku a PAT classic read:packages. Tokeny/heslá do dokumentácie nepatria.
 
 ### Čo ešte NIE JE manuálne potvrdené
 - [ ] S1 CRUD replikácia zo všetkých uzlov
 - [ ] S2 UI izolácia, lokálna práca a reconnect
-- [ ] S3 reálne prerušenie VPN a lokálna práca
+- [x] S3 reálna izolácia replikačnej komunikácie (VPN down + blackhole) a lokálna práca
 - [ ] S4 výpadok VM a retry po reštarte odosielateľa
 - [ ] S5 perzistencia stanice aj outboxu po výmene DB kontajnera
 - [ ] S6 idempotencia cez API
@@ -78,7 +78,7 @@ Cieľom je vytvoriť tri autonómne uzly distribuovaného systému. Každý uzol
 - vlastný persistentný volume,
 - synchronizačný mechanizmus.
 
-Offline práca, durable outbox, retry a idempotencia sú implementované. Ich správanie v reálnom Swarme po obnovení spojenia ešte vyžaduje manuálne akceptačné testy.
+Offline práca, durable outbox, retry a idempotencia sú implementované. Automatické dobehnutie po izolácii bolo potvrdené v reálnom Swarme; ďalšie scenáre zostávajú otvorené.
 
 ---
 
@@ -147,7 +147,7 @@ Offline práca, durable outbox, retry a idempotencia sú implementované. Ich sp
 - [x] NODE3 v spoločnom tailnete; prenos na NODE1/NODE2 potvrdený Tailscale status a funkčný ingress
 - [x] NODE2 Ubuntu klon spustený na Adamovom notebooku A; SSH a unikátna identita overené
 - [x] NODE3 spustený na notebooku B; API a PostgreSQL health overené
-- [ ] reálna REST synchronizácia medzi tromi hostmi overená
+- [x] reálna REST synchronizácia medzi tromi hostmi overená
 - [x] dedikovaný `docker/docker-stack.yml` je finálny Swarm deployment (D016)
 - [x] GitHub Actions workflow na publikovanie image do GHCR
 - [x] centralizované logovanie – voliteľný collector na managerovi; inštalácia a test otvorené
@@ -553,3 +553,27 @@ Multi-node integračný test troch HTTP procesov (nezávislé SQLite DB) kontrol
 
 ## 2026-11-25 – živé 0.6.0 a kandidát 0.6.1
 Tím potvrdil deployment SHA 1fdb68e088343cbb30a8f9105373b2ecf8edb5b9, migráciu 4 pôvodných staníc, zhodné manifesty. Po testoch 6 staníc, pending=0, SHA-256 be377d6e3d61e73058e97c6b47a5c154b1432fc324b1dfcf3fb8e03cd82c990b. Reálny reconnect NODE2 odhalil asymetrický overlay timeout, napriek funkčnej Tailscale HTTP trase. Reštart Dockeru NODE2 obnovil stav. Kandidát 0.6.1 mení transport na priame Tailscale IP + host porty, ponecháva overlay pre DB. Nová konfigurácia a testy pripravené, fyzický reconnect treba overiť bez reštartu Dockeru. Návod docs/09-direct-tailscale.md. Žiadne nové migrácie.
+
+
+## 2026-11-25 – výsledky živého testu 0.6.1
+Nasadený image sha-aee5c3b4eb371b8b84a9913296cfb6140b3cfb1d; všetkých šesť služieb následne 1/1, PublishMode=host potvrdený na NODE2. Pri deploy NODE3 nabehol neskôr: HTTP manifest prešiel ešte pri 0/1 v manager výpise, neskôr 1/1. Záverečný deploy gate treba sprísniť aj o stav služieb; príčina oneskorenia nie je potvrdená. Pred a po upgrade 6 staníc, pending=0, hash be377d6e3d61e73058e97c6b47a5c154b1432fc324b1dfcf3fb8e03cd82c990b.
+
+Po tailscale down na NODE2 stále fungovalo odchádzajúce HTTP z VM aj kontajnera na NODE1 a NODE3; opačný smer zlyhal. Tailscale status stopped, ip route get ukázal eth0 cez 172.20.224.1, src 172.20.232.203. Pravdepodobná cesta cez Hyper-V NAT a Windows Tailscale, neoverená na Windows. Samotné VPN down teda nestačí na úplnú izoláciu replikačnej komunikácie. Doplnené dočasné blackhole /32 trasy k obom peerom; lokálna API/DB zostala funkčná.
+
+Na NODE2 cez LAN SSH/konzolu (LAN 172.20.232.203 platná v čase testu):
+```bash
+sudo tailscale down
+sudo ip route add blackhole 100.109.121.125/32
+sudo ip route add blackhole 100.99.126.103/32
+```
+Overiť nedostupnosť peer HTTP aj zvnútra API kontajnera; lokálny dashboard http://172.20.232.203:8002/dashboard. Zápisy na NODE1 a NODE2, outbox:
+- NODE1 pending=2 pre NODE2 (OFFLINE-TEST-A, 90 pokusov; Vypadok node-2 C, 11 pokusov).
+- NODE2 pending=2 pre NODE1 a NODE3 (vypadok 2 D, 9 pokusov).
+- NODE3 pending=0.
+Obnova na NODE2:
+```bash
+sudo ip route del blackhole 100.109.121.125/32
+sudo ip route del blackhole 100.99.126.103/32
+sudo tailscale up
+```
+Na NODE1: `python3 scripts/check-cluster.py --manifest --wait 240`. Najprv NODE1 11 staníc, NODE2 pending=2; potom 12 staníc na každom, pending=0, Cluster snapshot verified. Spoločný SHA-256: 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf. Bez manuálneho reštartu Dockeru po obnove. PASS pre reálnu izoláciu replikačného transportu a automatické dobehnutie; nie úplné odpojenie všetkých sieťových rozhraní. Dôkaz: výpisy tímu v chate. VM po testovaní vypnuté. Na ďalší deň overiť boot, 6 služieb, manifest, lokálne IP (DHCP). Zostáva explicitný test perzistencie/outbox po výmene DB, VM výpadku, central logging, idempotencie a konfliktov podľa scenárov; voliteľne secrets a CD runner. Aktuálne node1 LAN z minulosti 172.20.239.16 (neoverená), node3 LAN neznáma.

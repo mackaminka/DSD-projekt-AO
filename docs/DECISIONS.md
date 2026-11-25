@@ -195,3 +195,7 @@ Pri prechode z neversionovaného protokolu sa zastavia všetky tri API až po zd
 
 ## D020 – Peer REST cez Tailscale a host porty
 Nahrádza interné peer DNS v Swarm konfigurácii, nie Swarm ani overlay. Dôvod: po VPN reconnecte NODE2 pretrvával timeout z NODE1 cez VIP aj task IP, priame HTTP cez Tailscale fungovalo. Host publish obíde aj ingress routing mesh. Každý API/DB pár ostáva na svojom označenom hostiteľovi, DB bez publikovaných portov, volumes a protokol nezmenené. Overiť reálny reconnect bez Docker restartu; lokálna overlay DB komunikácia môže byť stále ovplyvnená.
+
+
+## D021 – Kontrolovaná izolácia replikačného transportu
+Pri Hyper-V NAT samotné tailscale down môže ponechať odchádzajúce HTTP dostupné. Na NODE2 kombinovať VPN down s dočasnými blackhole /32 trasami k NODE1 a NODE3; obnoviť odstránením oboch trás a tailscale up. Používať LAN SSH/konzolu, nie VPN SSH. Test 25.11.2026 prešiel bez reštartu Dockeru, 12 staníc na každom uzle, pending=0. Podrobnosti docs/09-direct-tailscale.md. Nejde o úplné odpojenie VM od siete.
