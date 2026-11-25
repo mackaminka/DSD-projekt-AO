@@ -203,3 +203,7 @@ Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom push
 
 ## Kandidát 0.6 – dokončenie variantu 2
 Distribuované UUIDv5, logické verzie, deterministické konflikty, tombstones, manifesty a SHA-256 porovnanie, opravené mazanie, API healthcheck, voliteľné Docker Secrets a centralizované logovanie. Nasadenie novej verzie je koordinované (staré pending=0, všetky DB zálohované, zastavené zápisy). Presný postup: [08 – upgrade 0.6](docs/08-upgrade-0.6.md). Príprava kódu nie je potvrdením živého nasadenia.
+
+
+## 0.6.1 – priama Tailscale komunikácia
+Swarm API porty sú v host mode; každý node má vlastný Tailscale endpoint (tabuľka hore). Overlay ostáva pre DB. Použite `python3 scripts/check-cluster.py --manifest` bez --ip. Upgrade a reconnect test: [09 – priama Tailscale komunikácia](docs/09-direct-tailscale.md). Lokálny Compose sa nemení.

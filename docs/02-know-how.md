@@ -538,3 +538,7 @@ UUIDv5 je deterministické UUID: rovnaký station_code vytvorí rovnaký global_
 
 ## Bezpečný upgrade a centralizované logovanie
 CI testuje SQLite aj PostgreSQL, Chromium overuje Delete UI. CD workflow používa dôveryhodného self-hosted runnera na Swarm manageri a explicitné potvrdenie záloh. Docker Secrets poskytujú súbory v /run/secrets; POSTGRES_PASSWORD_FILE neotáča heslo existujúcej DB. Sync token sa posiela len peer API v hlavičke X-BranchDesk-Sync. Collector spája logy šiestich služieb do managerovho journald, pri výpadkoch nebráni lokálnemu chodu; opakovaný zber môže duplikovať riadky.
+
+
+## Host publish vs ingress
+Swarm ingress routing mesh umožňuje port služby na ľubovoľnom hostiteľovi. Host publish sprístupní port iba na hostiteľovi, kde beží task. Pri jednom pevne umiestnenom API na VM je priama Tailscale HTTP trasa vhodná pre replikačné spojenia. Overlay ostáva pre interné DB spojenie; priamy peer transport nezaručuje dostupnosť lokálnej DB pri každom výpadku.

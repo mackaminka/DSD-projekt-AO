@@ -13,11 +13,11 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**0.6.0 candidate – rozšírenia variantu 2 v pracovnej vetve; bežiaci Swarm zostáva na 0.5.3 do koordinovaného nasadenia**
+**0.6.1 candidate – priame Tailscale peer URL a host porty; živý Swarm 0.6.0 overený**
 
 Aktualizované: **2026-11-25**
 
-**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; živé nasadenie nebolo vykonané.
+**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; 0.6.0 bolo nasadené a overené 25.11.; kandidát 0.6.1 zatiaľ nenasadený. Čítajte [09 – priama Tailscale komunikácia](docs/09-direct-tailscale.md).
 
 ## Overený multi-host stav – 2026-11-19
 
@@ -30,7 +30,7 @@ Aktualizované: **2026-11-25**
 Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
 Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
 NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.99.126.103.
-Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
+Starú IP nepoužívať pre nové príkazy. V 0.6.0 peer URL používajú service DNS; kandidát 0.6.1 prechádza na Tailscale IP a host porty.
 Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
 
 Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
@@ -46,8 +46,8 @@ git pull --ff-only
 sudo docker node ls
 sudo docker stack services branchdesk
 curl --max-time 10 http://100.109.121.125:8001/health
-curl --max-time 10 http://100.109.121.125:8002/health
-curl --max-time 10 http://100.109.121.125:8003/health
+curl --max-time 10 http://100.84.65.31:8002/health
+curl --max-time 10 http://100.99.126.103:8003/health
 ```
 Existujúci cluster netreba znovu inicializovať, pripájať ani vytvárať jeho siete.
 Aktualizácia iba dokumentácie nevyžaduje nový deploy ani image pull.
@@ -549,3 +549,7 @@ Implementované v pracovnej vetve: station_versions + Alembic 0002, deterministi
 
 ### Etapa 4
 Multi-node integračný test troch HTTP procesov (nezávislé SQLite DB) kontroluje celý aplikačný partition/reconnect scenár, konflikty, checksum a mazanie. CI výsledky sledujte v PR #2. Fyzický Swarm a PostgreSQL volumes zostávajú na manuálne overenie. Deployment skript je kompatibilný so sudo checkoutom a odmieta starý image pred 0.6.
+
+
+## 2026-11-25 – živé 0.6.0 a kandidát 0.6.1
+Tím potvrdil deployment SHA 1fdb68e088343cbb30a8f9105373b2ecf8edb5b9, migráciu 4 pôvodných staníc, zhodné manifesty. Po testoch 6 staníc, pending=0, SHA-256 be377d6e3d61e73058e97c6b47a5c154b1432fc324b1dfcf3fb8e03cd82c990b. Reálny reconnect NODE2 odhalil asymetrický overlay timeout, napriek funkčnej Tailscale HTTP trase. Reštart Dockeru NODE2 obnovil stav. Kandidát 0.6.1 mení transport na priame Tailscale IP + host porty, ponecháva overlay pre DB. Nová konfigurácia a testy pripravené, fyzický reconnect treba overiť bez reštartu Dockeru. Návod docs/09-direct-tailscale.md. Žiadne nové migrácie.

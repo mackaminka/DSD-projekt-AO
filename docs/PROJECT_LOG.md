@@ -613,3 +613,7 @@ Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala po
 ### Etapa 4 – kontrola release a multi-node regresia
 - Opravený git safe.directory pri sudo deploy a odmietnutie image pred 0.6; overenie identity peer health.
 - Doplnený automatizovaný test troch samostatných HTTP procesov: CREATE, izolácia, lokálne zápisy, bezpečný flush, reconnect, konflikt, checksum, DELETE a tombstones. Test používa nezávislé SQLite databázy; nenahrádza reálny PostgreSQL Swarm test.
+
+
+## 2026-11-25 – 0.6.1 transport
+0.6.0 nasadené na troch VM, 6 staníc a zhodný manifest po obnove NODE2. Pripravená priama REST komunikácia cez Tailscale, host publish, konfigurovateľné adresy, kontrolný/deploy skript a regresné testy. Kandidát zatiaľ nenasadený; bez migrácií.
