@@ -591,3 +591,9 @@ Pridaný docs/07-acceptance-tests.md: S0 health; S1 CRUD; S2 UI izolácia; S3 re
 Tlačidlo je aplikačná simulácia, nie fyzická partition. Na bežný test výpadku nepoužívať swarm leave/drain.
 Nové scenáre ešte neboli vykonané ani potvrdené tímom. AI skontrolovala postup oproti implementácii a odkazy/konzistentnosť dokumentácie; runtime testy ani pytest neopakovala (iba dokumentačné zmeny).
 Žiadne tokeny, prihlasovacie URL ani nové credentials neboli zapísané.
+
+
+## 2026-11-25 – Variant 2, etapa 1
+- Oprava Delete UI pre apostrofy a prehliadače blokujúce confirm().
+- API Docker healthcheck v Swarm stacku; PR testy bez publikácie image.
+- Aktualizácia aktuálnej IP NODE3 na 100.99.126.103 v návodoch. Runtime overenie po nasadení ešte neprebehlo.

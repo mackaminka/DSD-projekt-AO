@@ -23,11 +23,11 @@ Aktualizované: **2026-11-19**
 |---|---|---|---|
 | branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
 | branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
-| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+| branchdesk-node3 | 100.99.126.103 | worker | 29.9.3 |
 
 Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
 Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
-NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
+NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.99.126.103.
 Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
 Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
 
@@ -524,3 +524,11 @@ node. Bežná administrácia VM prebieha cez SSH, nie cez Hyper-V konzolu.
 
 `docker/docker-compose.node.yml` ostáva iba ako pomocný standalone/diagnostický
 variant. Finálny multi-host deployment je `docker/docker-stack.yml`.
+
+
+## 2026-11-25 – príprava rozšírení variantu 2
+- Opravené mazanie v dashboarde: HTML dialog, event delegation, bez interpolácie názvu do JavaScriptu. Stav a chybové hlášky sú escapované.
+- Swarm API služby majú Docker healthcheck kontrolujúci aj DB. Pri dlhšom výpadku DB môže Swarm API obnoviť; testovať offline scenár oddelene.
+- GitHub Actions spúšťa testy aj pre PR; image publikuje iba main.
+- Aktuálna Tailscale IP NODE3 podľa výpisu 2026-11-24: 100.99.126.103. Tri Ready, šesť služieb 1/1; NODE1 health a stations 200. Historické IP v starších záznamoch nie sú aktuálnym návodom.
+- Zmeny pripravené na review, ešte nie nasadené ani runtime overené. Conflict handling, globálne ID, manifest, CD a centralizované logy zostávajú otvorené.

@@ -8,7 +8,7 @@ Pôvodné úplné znenie školského zadania nebolo pri tejto aktualizácii dost
 |---|---|---|---|
 | NODE1 | 100.109.121.125 | manager | http://100.109.121.125:8001/dashboard |
 | NODE2 | 100.84.65.31 | worker | http://100.109.121.125:8002/dashboard |
-| NODE3 | 100.75.172.119 | worker | http://100.109.121.125:8003/dashboard |
+| NODE3 | 100.99.126.103 | worker | http://100.109.121.125:8003/dashboard |
 
 Stará adresa NODE3 100.124.189.102 sa už nesmie používať pre join/data path.
 Na klientskom Windows musí byť Tailscale v spoločnom tailnete; Ubuntu VM a Windows sú samostatné zariadenia.
@@ -96,7 +96,7 @@ Nepoužite v tomto tuneli Tailscale IP. Pred vypnutím VPN musí fungovať konzo
 ```bash
 sudo tailscale down
 ```
-5. NODE1: curl na http://100.75.172.119:8003/health musí zlyhať; NODE1/NODE2 zostávajú funkčné.
+5. NODE1: curl na http://100.99.126.103:8003/health musí zlyhať; NODE1/NODE2 zostávajú funkčné.
 6. Na miestnom http://localhost:18003/dashboard obnovte stránku a overte node3. Vytvorte DSD-20261119-A-REAL3 a overte lokálne uloženie/pending. Nesmie byť na NODE1/NODE2.
 7. Na NODE1 vytvorte iný kód DSD-20261119-A-REAL1. NODE2 ho dostane, NODE3 zatiaľ nie. Overte pending na NODE1.
 8. Po chvíli môže manager ukazovať NODE3 Down. Už spustené lokálne kontajnery majú zostať dostupné. Stav 1/1 na manageri nemusí hneď odrážať výpadok.
@@ -105,7 +105,7 @@ sudo tailscale down
 sudo tailscale up
 tailscale ip -4
 ```
-Očakávaná IP zostáva 100.75.172.119; žiadny nový swarm join.
+Očakávaná IP zostáva 100.99.126.103; žiadny nový swarm join.
 10. Počkajte na Ready/Active, health a synchronizáciu oboch kódov na všetkých uzloch; pending_count má klesnúť na 0.
 PASS: reálne nedostupná VPN cesta, pokračujúca lokálna práca a automatické dobehnutie oboma smermi.
 Ak lokálny dashboard po down nefunguje, netvrďte, že offline práca prešla. Obnovte VPN z konzoly a zapíšte konkrétnu chybu; môže zlyhať miestny ingress alebo lokálna API–DB cesta.

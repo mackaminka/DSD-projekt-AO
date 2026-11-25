@@ -13,6 +13,12 @@ services:
       DATABASE_URL: postgresql+psycopg://branchdesk:branchdesk_dev@node1-db:5432/branchdesk
     networks:
       - branchdesk-overlay
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)); assert d['status']=='ok' and d['database']=='ok'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     deploy:
       replicas: 1
       placement:
@@ -59,6 +65,12 @@ services:
       DATABASE_URL: postgresql+psycopg://branchdesk:branchdesk_dev@node2-db:5432/branchdesk
     networks:
       - branchdesk-overlay
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)); assert d['status']=='ok' and d['database']=='ok'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     deploy:
       replicas: 1
       placement:
@@ -105,6 +117,12 @@ services:
       DATABASE_URL: postgresql+psycopg://branchdesk:branchdesk_dev@node3-db:5432/branchdesk
     networks:
       - branchdesk-overlay
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)); assert d['status']=='ok' and d['database']=='ok'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
     deploy:
       replicas: 1
       placement:

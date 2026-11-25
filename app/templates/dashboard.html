@@ -719,6 +719,15 @@
     </div>
   </div>
 
+  <dialog id="delete-dialog" style="border:1px solid #475569;border-radius:12px;padding:24px;max-width:90vw;background:#172033;color:#f8fafc">
+    <h3>Potvrdenie vymazania</h3>
+    <p id="delete-question"></p>
+    <p id="delete-error" role="alert" style="color:#fca5a5"></p>
+    <div style="display:flex;gap:12px;justify-content:flex-end">
+      <button type="button" class="action-btn" id="delete-cancel">Zrušiť</button>
+      <button type="button" class="action-btn btn-delete" id="delete-confirm">Zmazať</button>
+    </div>
+  </dialog>
   <script>
     let networkIsolated = false;
 
@@ -789,6 +798,7 @@
       const toast = document.getElementById('form-toast');
       toast.textContent = msg;
       toast.className = 'toast ' + type;
+      toast.style.display = 'block';
       setTimeout(() => { toast.style.display = 'none'; }, 4000);
     }
 
@@ -861,7 +871,7 @@
         }
 
         container.innerHTML = stations.map(s => {
-          const badgeClass = s.status || 'free';
+          const badgeClass = ['free','charging','offline','reserved'].includes(s.status) ? s.status : 'free';
           const badgeLabels = {
             'free': '🟢 Voľná',
             'charging': '🟡 Nabíja',
@@ -875,7 +885,7 @@
               <div class="station-info">
                 <div class="station-top">
                   <span class="station-title">${escapeHtml(s.station_code)}</span>
-                  <span class="badge ${badgeClass}">${label}</span>
+                  <span class="badge ${badgeClass}">${escapeHtml(label)}</span>
                 </div>
                 <div class="station-specs">
                   <span class="spec-item">🔌 ${escapeHtml(s.connector_type)}</span>
@@ -887,7 +897,7 @@
                 ${s.status !== 'charging' ? `<button class="action-btn btn-charge" onclick="changeStatus(${s.id}, 'charging')">⚡ Obsadiť</button>` : ''}
                 ${s.status !== 'free' ? `<button class="action-btn btn-free" onclick="changeStatus(${s.id}, 'free')">✅ Uvoľniť</button>` : ''}
                 ${s.status !== 'offline' ? `<button class="action-btn btn-offline" onclick="changeStatus(${s.id}, 'offline')">⚠️ Mimo</button>` : ''}
-                <button class="action-btn btn-delete" onclick="deleteStation(${s.id}, '${escapeHtml(s.station_code)}')">✕ Zmazať</button>
+                <button class="action-btn btn-delete" data-delete-id="${Number(s.id)}">✕ Zmazať</button>
               </div>
             </div>
           `;
@@ -946,17 +956,39 @@
       }
     }
 
-    // Delete station
-    async function deleteStation(id, code) {
-      if (!confirm(`Naozaj chceš zmazať stanicu "${code}"?`)) return;
+    // Use a real HTML dialog and event delegation; never interpolate user text into JS.
+    const deleteDialog = document.getElementById('delete-dialog');
+    const deleteConfirm = document.getElementById('delete-confirm');
+    const deleteCancel = document.getElementById('delete-cancel');
+    let deleteId = null;
+    document.getElementById('stations-container').addEventListener('click', event => {
+      const button = event.target.closest('button[data-delete-id]');
+      if (!button) return;
+      deleteId = Number(button.dataset.deleteId);
+      const name = button.closest('.station-card').querySelector('.station-title').textContent;
+      document.getElementById('delete-question').textContent = 'Naozaj chceš zmazať stanicu "' + name + '"?';
+      document.getElementById('delete-error').textContent = '';
+      deleteDialog.showModal();
+    });
+    deleteCancel.addEventListener('click', () => deleteDialog.close());
+    deleteDialog.addEventListener('cancel', event => {
+      if (deleteConfirm.disabled) event.preventDefault();
+    });
+    deleteConfirm.addEventListener('click', async () => {
+      if (!Number.isSafeInteger(deleteId) || deleteConfirm.disabled) return;
+      deleteConfirm.disabled = deleteCancel.disabled = true;
       try {
-        const res = await fetch(`/stations/${id}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error('Chyba pri mazaní');
+        const res = await fetch('/stations/' + deleteId, {method: 'DELETE'});
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        deleteDialog.close();
         await fetchStations();
+        await fetchSyncStatus();
       } catch (err) {
-        alert('Nepodarilo sa zmazať stanicu: ' + err.message);
+        document.getElementById('delete-error').textContent = 'Nepodarilo sa zmazať: ' + err.message;
+      } finally {
+        deleteConfirm.disabled = deleteCancel.disabled = false;
       }
-    }
+    });
 
     // Sync & Outbox status
     async function fetchSyncStatus() {
