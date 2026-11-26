@@ -41,8 +41,10 @@ for n in 1 2 3; do
 done
 # Preserve the exact live database image and named volume on each host.
 # Never infer a replacement mount, silently switch storage, or upgrade PostgreSQL.
-db_config=$(python3 scripts/live-db-config.py --shell)
-eval "$db_config"
+db_config=$(python3 scripts/live-db-config.py --check)
+while IFS='=' read -r key value; do
+  export "$key=$value"
+done <<< "$db_config"
 python3 scripts/live-db-config.py --check
 # Validate and pull before downtime. User must freeze writes and verify all three backups first.
 docker stack config "${configs[@]}" >/dev/null
@@ -59,9 +61,7 @@ docker stack deploy --with-registry-auth --resolve-image always "${configs[@]}" 
 deadline=$((SECONDS+300))
 while :; do
   services=$(docker stack services branchdesk --format '{{.Name}} {{.Replicas}}')
-  if [[ "$(grep -cE '^branchdesk_node[123](-db)? 1/1
-echo "Release verified. Record results in PROJECT_STATE and PROJECT_LOG before resuming writes."
- <<< "$services")" == 6 ]]; then break; fi
+  if [[ "$(grep -cE '^branchdesk_node[123](-db)? 1/1$' <<< "$services")" == 6 ]]; then break; fi
   (( SECONDS < deadline )) || { echo "Services did not converge" >&2; exit 1; }
   sleep 5
 done
