@@ -13,6 +13,9 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
+**2026-11-26: 0.6.2 candidate – stabilizácia; živý 0.6.1 obnovený po WAL incidente.** Pred ďalším nasadením povinne čítajte [10 – stabilizácia a recovery](docs/10-stabilization-0.6.2.md). Node2 aktívny volume je `branchdesk_node2-db-recovered-20261126`; pôvodný poškodený volume nepoužiť. Posledný runtime: 6/6, 12 staníc na každom uzle, pending=0, zhodný manifest `645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf`. 0.6.2 zatiaľ neoverená na VM.
+
+
 **0.6.1 – nasadená a overená; VM po testovaní vypnuté**
 
 Aktualizované: **2026-11-25**

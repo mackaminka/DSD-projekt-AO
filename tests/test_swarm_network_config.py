@@ -19,6 +19,11 @@ def test_swarm_ports_and_peer_addresses():
         db = stack["services"][f"node{i}-db"]
         assert "ports" not in db
         assert db["volumes"] == [f"node{i}-db-data:/var/lib/postgresql"]
+        assert db["deploy"]["restart_policy"]["condition"] == "any"
+        assert service["deploy"]["restart_policy"]["condition"] == "any"
+        assert "@sha256:" in db["image"]
+        default_volume = f"branchdesk_node{i}-db-" + ("recovered-20261126" if i == 2 else "data")
+        assert stack["volumes"][f"node{i}-db-data"]["name"] == f"${{BRANCHDESK_NODE{i}_DB_VOLUME:-{default_volume}}}"
 
 
 def test_preflight_uses_each_host(monkeypatch):

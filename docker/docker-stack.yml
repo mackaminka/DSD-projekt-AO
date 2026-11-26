@@ -21,18 +21,19 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 90s
+      start_period: 180s
     deploy:
       replicas: 1
       placement:
         constraints:
           - node.labels.branchdesk-node == node1
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 3s
 
   node1-db:
-    image: postgres:18-alpine
+    stop_grace_period: 60s
+    image: ${BRANCHDESK_NODE1_DB_IMAGE:-postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71}
     environment:
       POSTGRES_DB: branchdesk
       POSTGRES_USER: branchdesk
@@ -53,7 +54,7 @@ services:
         constraints:
           - node.labels.branchdesk-node == node1
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 3s
 
   node2:
@@ -76,18 +77,19 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 90s
+      start_period: 180s
     deploy:
       replicas: 1
       placement:
         constraints:
           - node.labels.branchdesk-node == node2
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 3s
 
   node2-db:
-    image: postgres:18-alpine
+    stop_grace_period: 60s
+    image: ${BRANCHDESK_NODE2_DB_IMAGE:-postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71}
     environment:
       POSTGRES_DB: branchdesk
       POSTGRES_USER: branchdesk
@@ -108,7 +110,7 @@ services:
         constraints:
           - node.labels.branchdesk-node == node2
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 3s
 
   node3:
@@ -131,18 +133,19 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 90s
+      start_period: 180s
     deploy:
       replicas: 1
       placement:
         constraints:
           - node.labels.branchdesk-node == node3
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 3s
 
   node3-db:
-    image: postgres:18-alpine
+    stop_grace_period: 60s
+    image: ${BRANCHDESK_NODE3_DB_IMAGE:-postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71}
     environment:
       POSTGRES_DB: branchdesk
       POSTGRES_USER: branchdesk
@@ -163,13 +166,16 @@ services:
         constraints:
           - node.labels.branchdesk-node == node3
       restart_policy:
-        condition: on-failure
+        condition: any
         delay: 3s
 
 volumes:
   node1-db-data:
+    name: ${BRANCHDESK_NODE1_DB_VOLUME:-branchdesk_node1-db-data}
   node2-db-data:
+    name: ${BRANCHDESK_NODE2_DB_VOLUME:-branchdesk_node2-db-recovered-20261126}
   node3-db-data:
+    name: ${BRANCHDESK_NODE3_DB_VOLUME:-branchdesk_node3-db-data}
 
 networks:
   branchdesk-overlay:
