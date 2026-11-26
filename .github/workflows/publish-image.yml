@@ -87,6 +87,21 @@ jobs:
           python -c "import yaml; s=yaml.safe_load(open('/tmp/branchdesk-stack.yml')); assert s['volumes']['node2-db-data']['name']=='ci-recovered-node2'"
           docker stack config -c docker/docker-stack.yml -c docker/docker-stack.secure.yml >/dev/null
 
+      - name: Verify actual Swarm service mount specs in disposable runner
+        run: |
+          docker swarm init --advertise-addr "$(hostname -I | awk '{print $1}')"
+          trap 'docker stack rm branchdesk-ci || true; docker swarm leave --force || true' EXIT
+          docker network create --driver overlay branchdesk-overlay
+          python - <<'PY'
+          import yaml
+          services = yaml.safe_load(open('docker/docker-stack.yml'))['services']
+          with open('/tmp/branchdesk-zero.yml', 'w') as f:
+              yaml.safe_dump({'version':'3.8','services':{name:{'deploy':{'replicas':0}} for name in services}}, f)
+          PY
+          BRANCHDESK_NODE2_DB_VOLUME=ci-recovered-node2 docker stack deploy --resolve-image never -c docker/docker-stack.yml -c /tmp/branchdesk-zero.yml branchdesk-ci
+          test "$(docker service inspect branchdesk-ci_node2-db --format '{{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{{.Source}}:{{.Target}}{{end}}')" = 'ci-recovered-node2:/var/lib/postgresql'
+          test "$(docker service inspect branchdesk-ci_node2-db --format '{{.Spec.TaskTemplate.RestartPolicy.Condition}}')" = 'any'
+
       - name: Build candidate image
         if: github.event_name == 'pull_request'
         run: docker build -f docker/Dockerfile -t branchdesk-ci .
