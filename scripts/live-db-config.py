@@ -28,7 +28,7 @@ def read_config(specs, env):
         image = container["Image"]
         if not re.fullmatch(r"(?:docker.io/library/)?postgres:[^@]+@sha256:[0-9a-f]{64}", image):
             raise ValueError(f"node{n}: database image is not pinned to a digest")
-        if template["Placement"]["Constraints"] != [f"node.labels.branchdesk-node == node{n}"]:
+        if [c.replace(" ", "") for c in template["Placement"]["Constraints"]] != [f"node.labels.branchdesk-node==node{n}"]:
             raise ValueError(f"node{n}: unexpected placement")
         for suffix, value in (("DB_VOLUME", volume), ("DB_IMAGE", image)):
             key = f"BRANCHDESK_NODE{n}_{suffix}"

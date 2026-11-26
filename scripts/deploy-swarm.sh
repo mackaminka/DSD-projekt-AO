@@ -48,6 +48,7 @@ done <<< "$db_config"
 python3 scripts/live-db-config.py --check
 # Validate and pull before downtime. User must freeze writes and verify all three backups first.
 docker stack config "${configs[@]}" >/dev/null
+# A dry-run does not check remote files; operator must verify local container mounts on all hosts.
 docker pull "$BRANCHDESK_IMAGE"
 before=$(python3 scripts/check-cluster.py --manifest)
 printf "%s\\n" "$before"
@@ -69,5 +70,10 @@ python3 scripts/live-db-config.py --check
 after=$(python3 scripts/check-cluster.py --manifest --wait 240)
 printf '%s\n' "$after"
 [[ "$(sed -n 's/^SHA-256: //p' <<< "$after")" == "$expected" ]] || { echo "Manifest changed during frozen deployment" >&2; exit 1; }
+services=$(docker stack services branchdesk --format '{{.Name}} {{.Replicas}}')
+for n in 1 2 3; do
+  grep -qx "branchdesk_node$n 1/1" <<< "$services"
+  grep -qx "branchdesk_node$n-db 1/1" <<< "$services"
+done
 docker stack services branchdesk
 echo "Release verified. Record results in PROJECT_STATE and PROJECT_LOG before resuming writes."

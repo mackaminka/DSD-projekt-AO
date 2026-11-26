@@ -8,7 +8,8 @@ on:
       - 'app/**'
       - 'migrations/**'
       - 'tests/**'
-      - 'docker/Dockerfile'
+      - 'docker/**'
+      - 'scripts/**'
       - 'requirements.txt'
       - 'alembic.ini'
       - '.github/workflows/publish-image.yml'
@@ -78,6 +79,17 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q
+
+      - name: Validate deployment scripts and Swarm rendering
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+          BRANCHDESK_NODE2_DB_VOLUME=ci-recovered-node2 docker stack config -c docker/docker-stack.yml > /tmp/branchdesk-stack.yml
+          python -c "import yaml; s=yaml.safe_load(open('/tmp/branchdesk-stack.yml')); assert s['volumes']['node2-db-data']['name']=='ci-recovered-node2'"
+          docker stack config -c docker/docker-stack.yml -c docker/docker-stack.secure.yml >/dev/null
+
+      - name: Build candidate image
+        if: github.event_name == 'pull_request'
+        run: docker build -f docker/Dockerfile -t branchdesk-ci .
 
       - name: Log in to GitHub Container Registry
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

@@ -10,7 +10,6 @@ cat > "$file" <<'EOF'
 Wants=network-online.target tailscaled.service
 After=network-online.target tailscaled.service
 [Service]
-ExecStartPre=
 ExecStartPre=/usr/bin/timeout 120 /bin/sh -c 'until ip -4 addr show dev tailscale0 scope global 2>/dev/null | grep -q "inet "; do sleep 2; done'
 EOF
 systemctl daemon-reload
