@@ -641,3 +641,7 @@ sudo ip route del blackhole 100.99.126.103/32
 sudo tailscale up
 ```
 Na NODE1: `python3 scripts/check-cluster.py --manifest --wait 240`. Najprv NODE1 11 staníc, NODE2 pending=2; potom 12 staníc na každom, pending=0, Cluster snapshot verified. Spoločný SHA-256: 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf. Bez manuálneho reštartu Dockeru po obnove. PASS pre reálnu izoláciu replikačného transportu a automatické dobehnutie; nie úplné odpojenie všetkých sieťových rozhraní. Dôkaz: výpisy tímu v chate. VM po testovaní vypnuté. Na ďalší deň overiť boot, 6 služieb, manifest, lokálne IP (DHCP). Zostáva explicitný test perzistencie/outbox po výmene DB, VM výpadku, central logging, idempotencie a konfliktov podľa scenárov; voliteľne secrets a CD runner. Aktuálne node1 LAN z minulosti 172.20.239.16 (neoverená), node3 LAN neznáma.
+
+
+## 2026-11-26 – PostgreSQL recovery a kandidát 0.6.2
+Reálny incident, obnovenie node2 do nového pomenovaného volume, všetky tri manifesty zhodné. Podrobný postup, výsledky a limity: [10 – stabilizácia](10-stabilization-0.6.2.md). 0.6.2 mení restart policy, startup readiness a deploy guardy; cold-start ešte neoverený.

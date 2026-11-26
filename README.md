@@ -207,3 +207,7 @@ Distribuované UUIDv5, logické verzie, deterministické konflikty, tombstones, 
 
 ## 0.6.1 – priama Tailscale komunikácia
 Swarm API porty sú v host mode; každý node má vlastný Tailscale endpoint (tabuľka hore). Overlay ostáva pre DB. Použite `python3 scripts/check-cluster.py --manifest` bez --ip. Upgrade a reconnect test: [09 – priama Tailscale komunikácia](docs/09-direct-tailscale.md). Lokálny Compose sa nemení.
+
+
+### 0.6.2 – stabilizačný upgrade existujúceho Swarmu
+Pred deploymentom po recovery čítajte [runbook 0.6.2](docs/10-stabilization-0.6.2.md). Používajte `scripts/deploy-swarm.sh`, ktorý zachová živé pomenované volumes a DB digest-y. Nepoužívajte starý priamy stack deploy na existujúcom clustri.

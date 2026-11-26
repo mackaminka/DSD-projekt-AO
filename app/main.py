@@ -56,7 +56,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BranchDesk",
-    version="0.6.1",
+    version="0.6.2",
     description="Distributed system for the DSD semester project.",
     lifespan=lifespan,
 )
