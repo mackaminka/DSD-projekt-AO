@@ -542,3 +542,6 @@ CI testuje SQLite aj PostgreSQL, Chromium overuje Delete UI. CD workflow použí
 
 ## Host publish vs ingress
 Swarm ingress routing mesh umožňuje port služby na ľubovoľnom hostiteľovi. Host publish sprístupní port iba na hostiteľovi, kde beží task. Pri jednom pevne umiestnenom API na VM je priama Tailscale HTTP trasa vhodná pre replikačné spojenia. Overlay ostáva pre interné DB spojenie; priamy peer transport nezaručuje dostupnosť lokálnej DB pri každom výpadku.
+
+## Zosúladenie replík (anti-entropy)
+Outbox odosiela zapísané operácie. Keď sa databáza vráti do staršieho stavu aj s prázdnym outboxom, periodické porovnanie manifestov môže obnoviť novšiu verziu, ktorú zhodne držia oba ostatné uzly. Funguje aj pre tombstone a zachováva pôvodné identifikátory udalosti. Obnova potrebuje dostupné dáta na peeroch, preto zálohy zostávajú dôležité.

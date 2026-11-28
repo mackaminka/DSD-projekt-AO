@@ -645,3 +645,8 @@ Na NODE1: `python3 scripts/check-cluster.py --manifest --wait 240`. Najprv NODE1
 
 ## 2026-11-26 – PostgreSQL recovery a kandidát 0.6.2
 Reálny incident, obnovenie node2 do nového pomenovaného volume, všetky tri manifesty zhodné. Podrobný postup, výsledky a limity: [10 – stabilizácia](10-stabilization-0.6.2.md). 0.6.2 mení restart policy, startup readiness a deploy guardy; cold-start ešte neoverený.
+
+## 2026-11-28 – Overenie 0.6.2 a kandidát 0.6.3
+Tím nasadil 0.6.2 a overil reštart NODE2. Pri ďalšom teste našiel päť pôvodných zmazaní NODE2 na oboch peeroch, kým NODE2 mal ich aktívne verzie bez zodpovedajúcich operácií v outboxe. Skutočný DB mount smeroval na obnovený volume. Po zálohe a obnovení pôvodných tombstones cez API sa všetky tri manifesty zhodovali.
+
+0.6.3 pridáva periodické zosúladenie potvrdených verzií a zreteľne označuje lokálnu integritu na dashboarde. Regresné pokrytie zahŕňa návrat staršieho snapshotu NODE2 s prázdnym outboxom a kontrolu, že staršie verzie od oboch peerov neprepíšu novšiu lokálnu verziu.

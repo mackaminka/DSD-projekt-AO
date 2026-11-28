@@ -432,6 +432,12 @@ def get_sync_status(current_node: str) -> dict[str, Any]:
     }
 
 
+def manifest_checksum(rows: list[dict]) -> str:
+    canonical = sorted(rows, key=lambda row: row["station_code"])
+    encoded = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def get_manifest(node_id: str) -> dict:
     """Canonical replica state, including tombstones; excludes local numeric IDs."""
     with get_db_connection() as conn:
@@ -447,12 +453,11 @@ def get_manifest(node_id: str) -> dict:
     rows.sort(key=lambda row: row["station_code"])
     for row in rows:
         row["deleted"] = bool(row["deleted"])
-    encoded = json.dumps(rows, sort_keys=True, ensure_ascii=False, separators=(",",":")).encode("utf-8")
     integrity_ok = (active_count == sum(not row["deleted"] for row in rows)
                     and all((row["connector_type"] is None) == row["deleted"] for row in rows))
     return {"node_id":node_id, "record_count":active_count, "integrity_ok":integrity_ok,
             "tombstone_count":sum(row["deleted"] for row in rows),
             "pending_operations":pending, "checksum_algorithm":"SHA-256",
-            "checksum":hashlib.sha256(encoded).hexdigest(),
+            "checksum":manifest_checksum(rows),
             "network_mode":"isolated" if is_network_isolated() else "connected",
             "records":rows}

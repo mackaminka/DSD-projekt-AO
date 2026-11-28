@@ -186,7 +186,7 @@ nemá HA; výpadok Adamovho PC súčasne vyradí dva uzly.
 
 
 ## D018 – Distribuované verzie staníc a tombstones
-Identita je UUIDv5 z globálne unikátneho station_code (rovnaký kód = rovnaká logická stanica; lokálne int ID zachované). Každá zmena má logickú verziu + writer + event_id; lexikograficky väčšia trojica vyhráva. Nejde o fyzický čas; súbežné zmeny majú deterministický tie-breaker. Po DELETE sa odstráni business riadok, ale metadata zostávajú ako tombstone; nová lokálna zmena rovnakého kódu použije vyššiu verziu. Staré záznamy majú neznámy pôvod legacy. PostgreSQL advisory lock / SQLite BEGIN IMMEDIATE serializujú lokálne zápisy a príjem. Manifest zahrňuje tombstones, verzie a globálne ID, nie lokálne číselné ID. Zámerne jednoduchý whole-record LWW; neexistuje automatické zlúčenie polí ani anti-entropy oprava starých divergencií. Všetky staré pending operácie musia byť doručené pred koordinovaným upgrade.
+Identita je UUIDv5 z globálne unikátneho station_code (rovnaký kód = rovnaká logická stanica; lokálne int ID zachované). Každá zmena má logickú verziu + writer + event_id; lexikograficky väčšia trojica vyhráva. Nejde o fyzický čas; súbežné zmeny majú deterministický tie-breaker. Po DELETE sa odstráni business riadok, ale metadata zostávajú ako tombstone; nová lokálna zmena rovnakého kódu použije vyššiu verziu. Staré záznamy majú neznámy pôvod legacy. PostgreSQL advisory lock / SQLite BEGIN IMMEDIATE serializujú lokálne zápisy a príjem. Manifest zahrňuje tombstones, verzie a globálne ID, nie lokálne číselné ID. Konflikty sa riešia na úrovni celého záznamu. Od 0.6.3 je k dispozícii obnova potvrdených verzií podľa D022. Všetky staré pending operácie musia byť doručené pred koordinovaným upgrade.
 
 
 ## D019 – Koordinovaný upgrade a voliteľná prevádzková konfigurácia
@@ -199,3 +199,6 @@ Nahrádza interné peer DNS v Swarm konfigurácii, nie Swarm ani overlay. Dôvod
 
 ## D021 – Kontrolovaná izolácia replikačného transportu
 Pri Hyper-V NAT samotné tailscale down môže ponechať odchádzajúce HTTP dostupné. Na NODE2 kombinovať VPN down s dočasnými blackhole /32 trasami k NODE1 a NODE3; obnoviť odstránením oboch trás a tailscale up. Používať LAN SSH/konzolu, nie VPN SSH. Test 25.11.2026 prešiel bez reštartu Dockeru, 12 staníc na každom uzle, pending=0. Podrobnosti docs/09-direct-tailscale.md. Nejde o úplné odpojenie VM od siete.
+
+## D022 – Obnova verzií potvrdených oboma ostatnými uzlami
+Pri dostupných, pripojených a konzistentných lokálnych databázach s prázdnymi outboxmi si každý uzol periodicky porovná manifesty cez existujúce dôveryhodné peer URL. Kandidát na obnovu musí byť na oboch ostatných uzloch totožný, musí mať verziu aspoň 1 a jeho kľúč musí byť väčší ako lokálny. Existujúca transakcia prijatia zaistí kontrolu aktuálnej verzie aj po načítaní manifestov. Obnova zachováva pôvodný event_id a používa nové ID doručenia. Ak sa peery nezhodnú, uzol im dá priestor na bežnú synchronizáciu a ponechá rozdiel viditeľný v dashboarde.

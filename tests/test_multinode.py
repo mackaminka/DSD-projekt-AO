@@ -1,6 +1,7 @@
 """Three separate HTTP processes with independent persistent databases."""
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -17,7 +18,7 @@ def test_three_nodes_partition_reconnect_conflict_and_manifest(tmp_path):
         sock.bind(("127.0.0.1", 0))
         ports.append(sock.getsockname()[1])
     bases = [f"http://127.0.0.1:{port}" for port in ports]
-    processes = []
+    processes = {}
     client = httpx.Client(timeout=10, trust_env=False)
 
     def start(index):
@@ -26,9 +27,20 @@ def test_three_nodes_partition_reconnect_conflict_and_manifest(tmp_path):
                "NODE_ID":f"node{index+1}",
                "DATABASE_URL":f"sqlite:///{(tmp_path/f'node{index+1}.db').as_posix()}",
                **{f"NODE{i+1}_URL":base for i,base in enumerate(bases)}}
-        processes.append(subprocess.Popen(
+        processes[index] = subprocess.Popen(
             [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(ports[index])],
-            env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
+            env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+    def copy_db(source, destination):
+        original = sqlite3.connect(source)
+        try:
+            copy = sqlite3.connect(destination)
+            try:
+                original.backup(copy)
+            finally:
+                copy.close()
+        finally:
+            original.close()
 
     def get(index,path):
         r = client.get(bases[index]+path)
@@ -87,20 +99,33 @@ def test_three_nodes_partition_reconnect_conflict_and_manifest(tmp_path):
             for code in (local_a,local_b,shared):
                 assert sum(r["station_code"]==code for r in get(i,"/stations")) == 1
             assert code_row(i,shared)["status"]=="offline"
-        # Delete from a different replica and verify all three retain the tombstone.
-        station=code_row(2,shared)
-        assert client.delete(bases[2]+f"/stations/{station['id']}").status_code==200
+        # Save NODE2 before a DELETE, then restore that state after replication.
+        node2_db = tmp_path / "node2.db"
+        snapshot = tmp_path / "node2-before-delete.db"
+        copy_db(node2_db, snapshot)
+        station = code_row(1, shared)
+        assert client.delete(bases[1]+f"/stations/{station['id']}").status_code==200
         eventually(lambda: all(code_row(i,shared) is None for i in range(3)) and converged())
         for i in range(3):
             assert post(i,"/sync/flush")["total_pending"]==0
         assert converged()
+        deleted_checksum = get(0, "/sync/manifest")["checksum"]
+        processes[1].terminate()
+        processes[1].wait(timeout=10)
+        copy_db(snapshot, node2_db)
+        start(1)
+        eventually(lambda: code_row(1, shared) is not None)
+        assert get(1, "/sync/status")["pending_count"] == 0
+        assert get(1, "/sync/manifest")["checksum"] != deleted_checksum
+        eventually(lambda: code_row(1, shared) is None and converged())
+        assert get(1, "/sync/manifest")["checksum"] == deleted_checksum
     finally:
         client.close()
         for sock in reservations:
             sock.close()
-        for p in processes:
+        for p in processes.values():
             p.terminate()
-        for p in processes:
+        for p in processes.values():
             try:
                 p.wait(timeout=10)
             except subprocess.TimeoutExpired:

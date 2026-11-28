@@ -211,3 +211,6 @@ Swarm API porty sú v host mode; každý node má vlastný Tailscale endpoint (t
 
 ### 0.6.2 – stabilizačný upgrade existujúceho Swarmu
 Pred deploymentom po recovery čítajte [runbook 0.6.2](docs/10-stabilization-0.6.2.md). Používajte `scripts/deploy-swarm.sh`, ktorý zachová živé pomenované volumes a DB digest-y. Nepoužívajte starý priamy stack deploy na existujúcom clustri.
+
+### 0.6.3 – zosúladenie po návrate starších dát
+Pri prázdnych outboxoch periodická kontrola doplní uzlu novšiu verziu alebo tombstone, ak ju zhodne potvrdia oba dostupné peery. Nasadenie používa koordinovaný postup z runbooku 0.6.2 bez novej databázovej migrácie. Overenie je popísané v [scenári S8](docs/07-acceptance-tests.md#s8--obnova-po-návrate-staršieho-stavu).

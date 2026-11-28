@@ -13,10 +13,12 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**2026-11-26: 0.6.2 candidate – stabilizácia; živý 0.6.1 obnovený po WAL incidente.** Pred ďalším nasadením povinne čítajte [10 – stabilizácia a recovery](docs/10-stabilization-0.6.2.md). Node2 aktívny volume je `branchdesk_node2-db-recovered-20261126`; pôvodný poškodený volume nepoužiť. Posledný runtime: 6/6, 12 staníc na každom uzle, pending=0, zhodný manifest `645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf`. 0.6.2 zatiaľ neoverená na VM.
+**2026-11-28: 0.6.3 kandidát na nasadenie.** V živom Swarme beží 0.6.2; deploy aj reštart NODE2 potvrdené tímom. Po ďalšom teste malo NODE2 päť aktívnych verzií 1 bez DELETE outboxu, kým NODE1 a NODE3 držali ich tombstones verzie 2. Pôvodné tombstones boli ručne vrátené cez replikačné API a všetky tri manifesty sa opäť zhodovali. Príčina staršieho stavu NODE2 zostáva nepotvrdená.
+
+0.6.3 dopĺňa periodickú obnovu novších verzií zhodne potvrdených oboma ostatnými uzlami. Na VM ju ešte treba nasadiť a overiť. Pri upgrade použite [koordinovaný postup](docs/10-stabilization-0.6.2.md) so SHA image z `main`. NODE2 používa `branchdesk_node2-db-recovered-20261126`. Postup regresného testu je v [akceptačných testoch](docs/07-acceptance-tests.md#s8--obnova-po-návrate-staršieho-stavu).
 
 
-**0.6.1 – nasadená a overená; VM po testovaní vypnuté**
+**Historický stav 0.6.1 – nasadená a overená 25. 11.**
 
 Aktualizované: **2026-11-25**
 

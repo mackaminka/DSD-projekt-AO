@@ -1026,7 +1026,9 @@
         await fetchNodeStatuses();
         await fetchStations();
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast(`Synchronizácia: doručené ${result.delivered}, stále čaká ${result.total_pending}`, result.total_pending ? 'error' : 'success');
+        const consistent = await fetchManifests();
+        const clusterStatus = consistent ? 'manifesty sa zhodujú' : 'zhoda manifestov nepotvrdená';
+        showToast(`Outbox: doručené ${result.delivered}, stále čaká ${result.total_pending}. ${clusterStatus}.`, consistent && !result.total_pending ? 'success' : 'error');
       } catch (err) {
         showToast('Chyba synchronizácie: ' + err.message, 'error');
       }
@@ -1045,19 +1047,28 @@
       const summary = document.getElementById('manifest-summary');
       const nodes = document.getElementById('manifest-nodes');
       try {
-        const res = await fetch('/sync/manifests');
+        const res = await fetch('/sync/manifests', { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        summary.textContent = data.consistent ? 'Konzistentné: rovnaké dáta, verzie a tombstones; bez pending.' : 'Konzistencia nepotvrdená: rozdielne dáta, izolácia, nedostupnosť alebo pending.';
-        summary.style.color = data.consistent ? '#34d399' : '#fbbf24';
-        nodes.replaceChildren(...data.nodes.map(n => {
+        const consistent = data.consistent === true && data.nodes.length === 3
+          && new Set(data.nodes.map(n => n.node_id)).size === 3
+          && data.nodes.every(n => !n.unavailable && n.network_mode === 'connected'
+            && n.integrity_ok === true && n.pending_operations === 0 && n.checksum
+            && n.checksum === data.nodes[0].checksum);
+        const rows = data.nodes.map(n => {
           const el = document.createElement('div');
-          el.textContent = n.node_id + (n.unavailable ? ' — nedostupný' : ' — ' + n.record_count + ' záznamov | ' + n.tombstone_count + ' tombstones | pending: ' + n.pending_operations + ' | ' + n.network_mode + (n.integrity_ok ? ' | integrita OK | ' : ' | chyba integrity | ') + n.checksum);
+          el.textContent = n.node_id + (n.unavailable ? ' — nedostupný' : ' — ' + n.record_count + ' záznamov | ' + n.tombstone_count + ' tombstones | pending: ' + n.pending_operations + ' | ' + n.network_mode + (n.integrity_ok ? ' | lokálna integrita OK | ' : ' | lokálna chyba integrity | ') + n.checksum);
           return el;
-        }));
+        });
+        nodes.replaceChildren(...rows);
+        summary.textContent = consistent ? 'Konzistentné: rovnaké dáta, verzie a tombstones; bez pending.' : 'Konzistencia nepotvrdená: rozdielne dáta, izolácia, nedostupnosť alebo pending.';
+        summary.style.color = consistent ? '#34d399' : '#fbbf24';
+        return consistent;
       } catch (error) {
         summary.textContent = 'Manifesty nedostupné: ' + error.message;
+        summary.style.color = '#fbbf24';
         nodes.replaceChildren();
+        return false;
       }
     }
 
