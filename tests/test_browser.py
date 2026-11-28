@@ -46,6 +46,30 @@ def test_delete_apostrophe_in_real_browser(tmp_path):
             page.locator("#delete-dialog").wait_for(state="hidden")
             button.wait_for(state="detached")
             assert httpx.get(base+f"/stations/{station_id}").status_code == 404
+
+            # Even a misleading API flag cannot turn a checksum mismatch green.
+            manifests = [
+                {
+                    "node_id": f"node{index}", "network_mode": "connected",
+                    "record_count": 12 if index == 2 else 7,
+                    "tombstone_count": 9 if index == 2 else 14,
+                    "integrity_ok": True, "pending_operations": 0,
+                    "checksum": "b" * 64 if index == 2 else "a" * 64,
+                }
+                for index in range(1, 4)
+            ]
+            page.route("**/sync/manifests", lambda route: route.fulfill(
+                json={"consistent": True, "nodes": manifests},
+            ))
+            page.route("**/sync/flush", lambda route: route.fulfill(
+                json={"delivered": 0, "total_pending": 0},
+            ))
+            page.get_by_role("button", name="Porovnať uzly").click()
+            pw.expect(page.locator("#manifest-summary")).to_contain_text("Konzistencia nepotvrdená")
+            pw.expect(page.locator("#manifest-nodes")).to_contain_text("lokálna integrita OK")
+            page.locator('button[onclick="forceSync()"]').click()
+            pw.expect(page.locator("#form-toast")).to_contain_text("zhoda manifestov nepotvrdená")
+            pw.expect(page.locator("#form-toast")).to_have_class("toast error")
             browser.close()
     finally:
         server.terminate()

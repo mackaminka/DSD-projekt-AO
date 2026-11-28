@@ -20,6 +20,7 @@ from app.db import get_db_connection, init_db, lock_station_writes
 from app.models.simulation import IsolationRequest, IsolationStatus
 from app.models.station import StationCreate, StationResponse, StationStatusUpdate
 from app.models.sync import SyncApplyResponse, SyncOperationPayload, SyncStatusResponse
+from app.services.recovery import reconcile_replica
 from app.services.sync import (
     apply_incoming_sync,
     flush_outbox,
@@ -44,19 +45,36 @@ async def sync_background_worker() -> None:
         await asyncio.sleep(5)
 
 
+async def recovery_background_worker() -> None:
+    """Periodically compare replica versions even when the outbox is empty."""
+    while True:
+        await asyncio.sleep(15)
+        try:
+            await reconcile_replica()
+        except Exception:
+            logging.getLogger(__name__).exception("Replica reconciliation failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Compose waits for a healthy DB, while this retry also protects Swarm
     # deployments where service startup ordering is not guaranteed.
     init_db(max_attempts=30, retry_delay_seconds=1.0)
-    worker_task = asyncio.create_task(sync_background_worker())
-    yield
-    worker_task.cancel()
+    workers = (
+        asyncio.create_task(sync_background_worker()),
+        asyncio.create_task(recovery_background_worker()),
+    )
+    try:
+        yield
+    finally:
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
 
 
 app = FastAPI(
     title="BranchDesk",
-    version="0.6.2",
+    version="0.6.3",
     description="Distributed system for the DSD semester project.",
     lifespan=lifespan,
 )

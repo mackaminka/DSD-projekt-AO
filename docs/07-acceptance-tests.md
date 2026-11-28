@@ -237,3 +237,10 @@ sudo ip route del blackhole 100.99.126.103/32
 sudo tailscale up
 ```
 Na NODE1: `python3 scripts/check-cluster.py --manifest --wait 240`. Najprv NODE1 11 staníc, NODE2 pending=2; potom 12 staníc na každom, pending=0, Cluster snapshot verified. Spoločný SHA-256: 645491c8153bcec03c625f202f0f50ddcac988af13cb1041e2ee473fd405e9bf. Bez manuálneho reštartu Dockeru po obnove. PASS pre reálnu izoláciu replikačného transportu a automatické dobehnutie; nie úplné odpojenie všetkých sieťových rozhraní. Dôkaz: výpisy tímu v chate. VM po testovaní vypnuté. Na ďalší deň overiť boot, 6 služieb, manifest, lokálne IP (DHCP). Zostáva explicitný test perzistencie/outbox po výmene DB, VM výpadku, central logging, idempotencie a konfliktov podľa scenárov; voliteľne secrets a CD runner. Aktuálne node1 LAN z minulosti 172.20.239.16 (neoverená), node3 LAN neznáma.
+## S8 – Obnova po návrate staršieho stavu
+
+Tento regresný scenár používa tri oddelené testovacie SQLite databázy. Spustite `python -m pytest -q tests/test_multinode.py` z koreňa repozitára. Test zachytí stav NODE2 pred zmazaním, zmaže stanicu cez NODE2 a počká na zhodu troch manifestov. Potom obnoví iba testovaciu DB NODE2 zo staršej kópie a reštartuje jeho API.
+
+PASS: NODE2 zo začiatku ukazuje aktívnu stanicu a `pending=0`. Bez ručného flushu obnoví pôvodný tombstone z NODE1 a NODE3. Jeho hash sa zhoduje s hashom po pôvodnom zmazaní. Cielenú kontrolu podmienok obnovy spustíte cez `python -m pytest -q tests/test_recovery.py`.
+
+Na nasadenom Swarme overte `python3 scripts/check-cluster.py --manifest --wait 240` a zopakujte izolované zmazanie podľa S2 na novej testovacej stanici. Pri izolovanom zmazaní očakávajte dve pending operácie na zdroji. Po reconnecte očakávajte tri zhodné manifesty a zachovaný DB volume NODE2. Starší snapshot v S8 obnovujte iba v oddelenom testovacom prostredí.
