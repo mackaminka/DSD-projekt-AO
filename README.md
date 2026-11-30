@@ -11,27 +11,19 @@ Projekt používa názov **BranchDesk**; aktuálna implementovaná demo doména 
 > **Pred začiatkom práce si prečítaj [PROJECT_STATE.md](PROJECT_STATE.md).**  
 > Obsahuje aktuálny stav, checkboxy, spôsob spustenia, testovania, ďalší plán a handoff informácie pre ľudí aj AI asistentov.
 
-## Aktuálny deployment – 2026-11-19
+## Aktuálne nasadenie
 
-| Host | Tailscale IPv4 | Rola | Docker Engine |
-|---|---|---|---|
-| branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
-| branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
-| branchdesk-node3 | 100.99.126.103 | worker | 29.9.3 |
+Tím 30. 11. 2026 hlási funkčný klaster po príprave verzie 0.6.3. Overené výsledky a rozsah testov sú v [PROJECT_STATE.md](PROJECT_STATE.md).
 
-Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
-Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
-NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.99.126.103.
-Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
-Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
+| Uzol | Rola | Dashboard cez Tailscale |
+|---|---|---|
+| NODE1 | Manager / Leader | http://100.109.121.125:8001/dashboard |
+| NODE2 | Worker | http://100.84.65.31:8002/dashboard |
+| NODE3 | Worker | http://100.99.126.103:8003/dashboard |
 
-Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
-Ondrejov Windows prístup ešte nie je potvrdený; VM a Windows hostiteľ potrebujú samostatné Tailscale pripojenie.
-Rozdielne účty sú možné v spoločnom tailnete pri povolenom prístupe.
-Windows adamalen má aktuálne IP 100.118.189.63; nie je to Swarm uzol ani peer URL aplikácie.
+Swarm publikuje API porty v režime `host`. Každý dashboard otvor cez adresu vlastnej VM. Peer REST ide priamo cez Tailscale a overlay spája každé API s jeho PostgreSQL. Windows klient potrebuje prístup do spoločného tailnetu. Lokálne IP adresy VM môže meniť DHCP.
 
-
-Postup testovania: [07 – akceptačné testy](docs/07-acceptance-tests.md).
+[Postup tvorby](docs/11-development-process.md) · [Akceptačné testy](docs/07-acceptance-tests.md) · [Rýchle príkazy](docs/cheatsheet.html)
 
 ## Aktuálne funguje
 
@@ -146,13 +138,12 @@ Finálny stack:
 docker/docker-stack.yml
 ```
 
-Dashboard nezanikne. Stack publikuje NODE1/NODE2/NODE3 API porty a cez Swarm
-routing mesh sú publikované porty dostupné na ktoromkoľvek Swarm node.
+Každý dashboard je dostupný na vlastnej IP VM a publikovanom host porte z tabuľky.
 
 Kompletný postup je v
 [docs/04-multi-host-deployment.md](docs/04-multi-host-deployment.md).
 
-## Predbežný stack
+## Použité technológie
 
 - Python + FastAPI
 - PostgreSQL
@@ -164,7 +155,7 @@ Kompletný postup je v
 - Tailscale sieť medzi Ubuntu VM
 - Docker Compose pre lokálny development/diagnostiku
 - GitHub Actions build/push do GHCR
-- neskôr centralizované logovanie
+- voliteľný collector centralizovaných logov
 
 ## Spolupráca
 
@@ -201,7 +192,7 @@ Ak sa `main` medzičasom zmenil, najprv zosynchronizovať zmeny a až potom push
 - `docs/DECISIONS.md` – architektonické rozhodnutia
 
 
-## Kandidát 0.6 – dokončenie variantu 2
+## Vývoj verzie 0.6
 Distribuované UUIDv5, logické verzie, deterministické konflikty, tombstones, manifesty a SHA-256 porovnanie, opravené mazanie, API healthcheck, voliteľné Docker Secrets a centralizované logovanie. Nasadenie novej verzie je koordinované (staré pending=0, všetky DB zálohované, zastavené zápisy). Presný postup: [08 – upgrade 0.6](docs/08-upgrade-0.6.md). Príprava kódu nie je potvrdením živého nasadenia.
 
 

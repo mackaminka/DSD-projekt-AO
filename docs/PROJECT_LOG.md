@@ -650,3 +650,9 @@ Reálny incident, obnovenie node2 do nového pomenovaného volume, všetky tri m
 Tím nasadil 0.6.2 a overil reštart NODE2. Pri ďalšom teste našiel päť pôvodných zmazaní NODE2 na oboch peeroch, kým NODE2 mal ich aktívne verzie bez zodpovedajúcich operácií v outboxe. Skutočný DB mount smeroval na obnovený volume. Po zálohe a obnovení pôvodných tombstones cez API sa všetky tri manifesty zhodovali.
 
 0.6.3 pridáva periodické zosúladenie potvrdených verzií a zreteľne označuje lokálnu integritu na dashboarde. Regresné pokrytie zahŕňa návrat staršieho snapshotu NODE2 s prázdnym outboxom a kontrolu, že staršie verzie od oboch peerov neprepíšu novšiu lokálnu verziu.
+
+## 2026-11-30 – Aktualizácia prevádzkových postupov
+
+Tím hlási funkčný klaster. Verzia 0.6.3 je publikovaná z commitu `da87830a3c8d389859cc69f1bda0c84b8fee5a9e`. Publikačný workflow prešiel vrátane PostgreSQL, Chromium a regresného testu návratu staršieho snapshotu. Presný stav živého image a nový protokol S1 až S8 doplníme podľa výpisov z VM.
+
+Zjednotené odkazy na host porty, kontrola existujúceho Swarmu, bootstrap, postup izolácie NODE2 a [chronológia implementácie](11-development-process.md).

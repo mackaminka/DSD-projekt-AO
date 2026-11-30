@@ -1,15 +1,17 @@
 # 06 – Checklist pred spoločným Swarm nasadením
 
-Stav k 2026-11-19: spoločné nasadenie už prebehlo. Tri uzly Ready/Active, šesť služieb 1/1 a health všetkých troch API potvrdené tímom. NODE3 IP je 100.75.172.119. Pôvodná 100.124.189.102 bola chybná pre overlay a už sa nepoužíva.
+Stav k 2026-11-19: spoločné nasadenie už prebehlo. Tri uzly Ready/Active, šesť služieb 1/1 a health všetkých troch API potvrdené tímom. NODE3 IP je 100.99.126.103. Pôvodná 100.124.189.102 bola chybná pre overlay a už sa nepoužíva.
 
 | Uzol | Tailscale IPv4 | Rola |
 |---|---|---|
 | branchdesk-node1 | 100.109.121.125 | manager / Leader |
 | branchdesk-node2 | 100.84.65.31 | worker |
-| branchdesk-node3 | 100.75.172.119 | worker |
+| branchdesk-node3 | 100.99.126.103 | worker |
 
 Tento checklist ponechávame pre nové čisté nasadenie. V existujúcom clustri neopakovať init/join ani vytváranie siete. Ďalší krok je [07 – akceptačné testy](07-acceptance-tests.md), ktoré okrem S0 zatiaľ nie sú potvrdené.
 Bootstrap už NIE JE odložený. Repo stačí aktualizovať git pull --ff-only na NODE1; dokumentačná zmena nevyžaduje redeploy.
+
+> Tento checklist opisuje prvý bootstrap. Pri existujúcom Swarme začnite [kontrolou a koordinovaným deployom](10-stabilization-0.6.2.md).
 
 ## Adam – pred stretnutím
 
@@ -64,14 +66,14 @@ ak prístup nemá, použiť sudo. Aj registry login musí používať rovnaký k
 Na všetkých troch VM:
 ```bash
 sudo docker pull postgres:18-alpine
-sudo docker pull ghcr.io/mackaminka/dsd-projekt-ao:latest
+sudo docker pull "ghcr.io/mackaminka/dsd-projekt-ao:sha-${PUBLISHED_SHA:?nastav SHA publikovaného image}"
 ```
 
 Ak private image vráti denied, autentizovať sa do ghcr.io účtom/tokenom
 s právom čítať balík, napr. interaktívne `docker login ghcr.io -u GITHUB_LOGIN`.
 Token zadávať do password promptu, nie do príkazu, chatu ani Gitu.
 Overiť existenciu publikovaného image; jeho build úspech nie je týmto dokumentom potvrdený.
-Pred samotným deployom manager vykoná pull znova, aby latest nebol zastaraný.
+Pred deployom overte pull presnej verzie, ktorá bola publikovaná z main.
 
 Repozitár stačí mať na manageri:
 ```bash
@@ -100,7 +102,7 @@ sudo docker swarm join-token worker
 ```bash
 sudo docker swarm join --token TOKEN --advertise-addr 100.84.65.31 --data-path-addr 100.84.65.31 100.109.121.125:2377
 ```
-5. NODE3 s aktuálnou Tailscale IP 100.75.172.119 pre obe adresné voľby; starú 100.124.189.102 nepoužívať.
+5. NODE3 s aktuálnou Tailscale IP 100.99.126.103 pre obe adresné voľby; starú 100.124.189.102 nepoužívať.
    Tokeny neukladať do dokumentácie.
 6. Na NODE1 overiť `docker node ls`: tri Ready/Active, NODE1 Leader.
 7. Priradiť labels a vytvoriť overlay podľa
@@ -110,7 +112,8 @@ sudo docker swarm join --token TOKEN --advertise-addr 100.84.65.31 --data-path-a
    Pri timeoutoch diagnostikovať UDP 4789, firewall/tailnet pravidlá a MTU.
 9. Deploy na manageri z koreňa aktuálneho repozitára:
 ```bash
-sudo docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
+sudo env BRANCHDESK_IMAGE="ghcr.io/mackaminka/dsd-projekt-ao:sha-${PUBLISHED_SHA:?nastav SHA publikovaného image}" \
+  docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
 sudo docker stack services branchdesk
 sudo docker stack ps --no-trunc branchdesk
 ```
@@ -118,8 +121,8 @@ sudo docker stack ps --no-trunc branchdesk
     Stack nečaká cez Compose depends_on; API môže počas štartu DB krátko reštartovať.
 11. Z Windows pripojeného do tailnetu otvoriť:
     - http://100.109.121.125:8001/dashboard
-    - http://100.109.121.125:8002/dashboard
-    - http://100.109.121.125:8003/dashboard
+    - http://100.84.65.31:8002/dashboard
+    - http://100.99.126.103:8003/dashboard
 12. Overiť health všetkých API, replikáciu, izoláciu/reconnect, pending outbox a persistence.
     Výsledky zapísať do PROJECT_STATE a PROJECT_LOG.
 

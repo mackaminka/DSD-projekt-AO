@@ -1,5 +1,5 @@
 # 07 – Manuálne akceptačné testy BranchDesk
-Aktualizované: 2026-11-25. S0 a S3 (na NODE2 s blackhole) potvrdené; ostatné scenáre vyžadujú samostatné dôkazy.
+Aktualizované 30. 11. 2026. S0 a reštart NODE2 sú doložené na 0.6.2. S3 je doložený na 0.6.1. S8 prešiel v CI na 0.6.3. Pri obhajobe zaznamenajte nový výsledok každého scenára na aktuálnom image.
 Zdroj správania: app/main.py, app/services/sync.py, app/simulation.py a docker/docker-stack.yml.
 Pôvodné úplné znenie školského zadania nebolo pri tejto aktualizácii dostupné; tento plán vychádza z projektovej dokumentácie a implementácie. Schválenie iba aplikačnej simulácie vyučujúcim nie je potvrdené.
 
@@ -28,7 +28,7 @@ Ak zmena nepríde, zapíšte chybu a skontrolujte /sync/status a logy. Manuálny
 | Zásah | Skutočný efekt | Lokálna práca | Členstvo v Swarme |
 |---|---|---|---|
 | Izolovať uzol v UI | Pozastaví outbound sync a odmieta inbound /sync/apply; health aj ostatné HTTP zostávajú dostupné | áno | zostáva, typicky Ready |
-| tailscale down na NODE3 | Preruší VPN cestu používanú pre Swarm control aj overlay traffic | overiť cez miestnu LAN/konzolu | zostáva registrovaný, manager ho neskôr označí Down |
+| S3 na NODE2 | Vypne VPN a dočasne zablokuje oba peer ciele | overiť cez LAN alebo konzolu | ostáva registrovaný |
 | Vypnutie NODE3 VM | Zastaví celý host, API aj DB | nie | záznam zostáva, neskôr Down |
 | docker swarm leave / drain | Administratívne opustenie/odstavenie uzla a jeho úloh | môže zastaviť API aj DB | mení konfiguráciu |
 
@@ -73,43 +73,32 @@ PASS: lokálna dostupnosť počas izolácie, zmeny oboma smermi a automatická s
 Pri UI izolácii je správne, že Swarm ukazuje Ready a health je dostupný. Monitor má ukazovať isolated, nie predstierať fyzický pád.
 Počas tohto testu neupravujte tú istú stanicu súčasne na dvoch uzloch; riešenie konfliktov je implementované; samostatný runtime test zostáva otvorený.
 
-## S3 – Skutočné odpojenie VPN so zachovaním lokálnej práce
-Predpoklad: S1 a S2 prešli. Nepoužívajte UI izoláciu; všetky uzly musia byť connected.
-Test vypne VPN na NODE3, nie na jeho Windows hostiteľovi. Nevykonávať tailscale logout ani meniť účet/tailnet.
-Tailscale down/up zachová konfiguráciu; pri vypnutí cez Tailscale SSH stratíte toto spojenie.
+## S3 – Reálna izolácia replikačného transportu NODE2
 
-### Pripravte miestny prístup ešte pred odpojením
-1. Otvorte konzolu NODE3 v hypervízore. V Ubuntu zistite miestnu LAN/NAT adresu:
-```bash
-ip -br -4 address
-```
-2. Vyberte adresu bežného rozhrania (napr. eth0/enp0s3), nie tailscale0/docker0/br-*. Overte SSH z Ondrejovho Windows. Ak NAT adresu hostiteľ nevie dosiahnuť, najprv nastavte port forwarding SSH v hypervízore alebo host-only sieť.
-3. V Ondrejovom Windows PowerShelli otvorte tunel (nahraďte LAN_IP_NODE3 skutočnou miestnou IP):
-```powershell
-ssh -L 18003:127.0.0.1:8003 ibaondrej@LAN_IP_NODE3
-```
-Okno nechajte otvorené. Na http://localhost:18003/dashboard musí byť zelený NODE3.
-Nepoužite v tomto tuneli Tailscale IP. Pred vypnutím VPN musí fungovať konzola aj lokálny prístup.
+Pred testom overte zhodný manifest, vypnutú aplikačnú izoláciu a prístup k NODE2 cez Hyper-V konzolu alebo SSH na jeho aktuálnu LAN IP. Lokálny dashboard musí fungovať cez LAN alebo SSH tunel na port 8002. Samotné vypnutie Tailscale môže v Hyper-V NAT nechať funkčný odchádzajúci smer. Test preto kombinuje vypnutie VPN s dočasnými trasami pre oba peery.
 
-### Odpojenie, práca a návrat
-4. V konzole NODE3:
+Na NODE2 cez konzolu alebo LAN SSH:
+
 ```bash
 sudo tailscale down
+sudo ip route add blackhole 100.109.121.125/32
+sudo ip route add blackhole 100.99.126.103/32
 ```
-5. NODE1: curl na http://100.99.126.103:8003/health musí zlyhať; NODE1/NODE2 zostávajú funkčné.
-6. Na miestnom http://localhost:18003/dashboard obnovte stránku a overte node3. Vytvorte DSD-20261119-A-REAL3 a overte lokálne uloženie/pending. Nesmie byť na NODE1/NODE2.
-7. Na NODE1 vytvorte iný kód DSD-20261119-A-REAL1. NODE2 ho dostane, NODE3 zatiaľ nie. Overte pending na NODE1.
-8. Po chvíli môže manager ukazovať NODE3 Down. Už spustené lokálne kontajnery majú zostať dostupné. Stav 1/1 na manageri nemusí hneď odrážať výpadok.
-9. V konzole NODE3 obnovte pôvodné pripojenie:
+
+1. Overte nedostupnosť NODE2 cez Tailscale z NODE1 a nedostupnosť NODE1 a NODE3 z NODE2 vrátane jeho API kontajnera. Lokálne API a DB NODE2 musia zostať dostupné.
+2. Vytvorte odlišnú testovaciu stanicu na NODE1 a na NODE2. Overte oddelené dáta a čakajúce operácie. NODE1 a NODE3 si naďalej replikujú zmeny.
+3. Obnovte pôvodnú sieť na NODE2:
+
 ```bash
+sudo ip route del blackhole 100.109.121.125/32
+sudo ip route del blackhole 100.99.126.103/32
 sudo tailscale up
-tailscale ip -4
 ```
-Očakávaná IP zostáva 100.99.126.103; žiadny nový swarm join.
-10. Počkajte na Ready/Active, health a synchronizáciu oboch kódov na všetkých uzloch; pending_count má klesnúť na 0.
-PASS: reálne nedostupná VPN cesta, pokračujúca lokálna práca a automatické dobehnutie oboma smermi.
-Ak lokálny dashboard po down nefunguje, netvrďte, že offline práca prešla. Obnovte VPN z konzoly a zapíšte konkrétnu chybu; môže zlyhať miestny ingress alebo lokálna API–DB cesta.
-Toto odpája transport používaný clustrom; VM má stále miestnu LAN. Úplné odpojenie virtuálnej sieťovky by vyžadovalo ďalší nezávislý lokálny prístup.
+
+4. Na NODE1 spustite `python3 scripts/check-cluster.py --manifest --wait 240`. PASS znamená obe stanice na všetkých uzloch, prázdne outboxy, rovnaký hash a návrat bez ručného reštartu Dockeru.
+5. Pri prerušení testu obnovte obe trasy a Tailscale z konzoly. Zaznamenajte výsledok, aj keď dostupnosť lokálneho API po odpojení zlyhá.
+
+Tento scenár tím úspešne vykonal na 0.6.1. Podrobnosti a zaznamenané trasy sú v [09 – priama komunikácia](09-direct-tailscale.md).
 
 ## S4 – Úplný výpadok VM a trvácnosť čakajúceho outboxu
 1. Po skončení S3 musí byť tailscale up a UI izolácia vypnutá.
@@ -161,6 +150,8 @@ PASS: nový DB kontajner na rovnakom hoste má stanicu aj outbox z pôvodného v
 Pri prerušení testu obnovte obe služby na 1; DB najprv, API potom.
 
 ## S6 – Idempotentné prijatie rovnakej operácie (doplnkový API test)
+
+Pri 0.6 a novšej verzii najprv pridajte verzované metadáta podľa [doplnku nižšie](#doplnok-pre-verziovanú-aplikáciu). Ukážka tela bez `_meta` platí pre historickú verziu pred 0.6.
 1. Otvorte http://100.84.65.31:8002/docs, POST /sync/apply, Try it out.
 2. Vložte payload; pri ďalšom opakovaní celého testu použite nový operation_id aj entity_code:
 ```json
@@ -180,19 +171,21 @@ Pri prerušení testu obnovte obe služby na 1; DB najprv, API potom.
 6. Testovaciu stanicu potom zmažte cez normálny dashboard NODE2.
 PASS: duplicitné doručenie nevykoná operáciu druhýkrát.
 
-## S7 – Súbežné zmeny rovnakého objektu (prieskumný, nie garantovaný)
+## S7 – Súbežné zmeny rovnakého objektu
 Po dokončení základných testov môžete počas izolácie zmeniť rovnakú stanicu na NODE1 aj NODE3 na rozdielne stavy.
 Po návrate zaznamenajte konečné stavy všetkých uzlov.
 Verzia 0.5.3 nemala deterministické riešenie konfliktov. Kandidát 0.6 porovnáva (version, writer, event_id); fyzický test konvergencie ešte treba vykonať.
 Neuvádzajte tento scenár ako runtime PASS, kým neprejde na všetkých troch VM.
 
 ## Protokol výsledkov
+
+Tabuľka vychádza z doložených samostatných scenárov. Po reštarte NODE2 na 0.6.2 prešiel S0 aj kontrola hashov. Samostatný reštart nepokrýva celý S4 ani S5.
 | Test | Stav k 2026-11-19 | Doplniť dôkaz |
 |---|---|---|
-| S0 deploy/health | PASS – výstupy tímu v chate | node ls, 6×1/1, 3×health, správny ingress peer NODE3 |
+| S0 deploy/health | PASS – výstupy tímu v chate | node ls, 6×1/1, 3×health cez samostatné host porty |
 | S1 CRUD/replikácia | NEOVERENÉ | rovnaké kódy/stavy, zmazanie, pending=0 |
 | S2 UI izolácia | NEOVERENÉ | banner, oddelené dáta, pending, výsledok reconnectu |
-| S3 reálna VPN partition | NEOVERENÉ | nedostupný peer, lokálny CRUD, návrat a dobehnutie |
+| S3 reálna VPN partition | PASS na 0.6.1 | nedostupný peer, lokálny CRUD, návrat a dobehnutie |
 | S4 VM výpadok/outbox retry | NEOVERENÉ | ostatné uzly dostupné, pending pred/po reštarte API |
 | S5 DB perzistencia | NEOVERENÉ | SQL pred štartom API, nový kontajner, zachovaný outbox |
 | S6 idempotencia | NEOVERENÉ | applied/already_applied, jediná stanica |

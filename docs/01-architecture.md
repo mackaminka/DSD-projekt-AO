@@ -42,7 +42,7 @@ NODE_ID=node2
 
 ## Aplikačná synchronizácia
 
-Predbežne volíme synchronizáciu na aplikačnej vrstve namiesto databázovej multi-master replikácie.
+Uzly replikujú zmeny na aplikačnej vrstve cez REST. Každý má vlastný PostgreSQL.
 
 Pri business zmene:
 1. aplikácia zmení lokálne dáta,
@@ -87,7 +87,9 @@ Ak rovnaká operácia príde opakovane, nevykoná sa druhýkrát.
 
 ## Konzistencia
 
-Použijeme model **eventual consistency**. Počas výpadku môžu mať uzly dočasne rozdielne dáta. Po obnovení komunikácie ich synchronizačný mechanizmus postupne zosúladí.
+BranchDesk používa **eventual consistency**. Počas výpadku uzly ukladajú zmeny lokálne, po návrate spojenia ich doručia z outboxu. `station_code` určuje globálne UUIDv5. Logickú verziu dopĺňajú `writer` a `event_id` pri rozhodovaní medzi súbežnými zmenami. Mazanie si ponechá tombstone. Manifest porovnáva verzie, globálne ID, údaje a tombstones cez SHA-256.
+
+Od 0.6.3 môže uzol obnoviť novšiu verziu alebo tombstone, keď sa na nich zhodnú oba dostupné peery a všetky outboxy sú prázdne. Detaily sú v [D022](DECISIONS.md#d022--obnova-verzií-potvrdených-oboma-ostatnými-uzlami).
 
 ## Deployment
 
@@ -98,13 +100,7 @@ komunikáciu medzi rôznymi Docker hostiteľmi.
 
 ### Nasadenie pre plné hodnotenie
 Uzly NODE1, NODE2 a NODE3 musia bežať na troch virtuálnych strojoch alebo
-samostatných Docker hostiteľoch. Hosty sa pridajú do jedného Docker Swarm
-clustra; Swarm overlay network umožní kontajnerom komunikovať naprieč týmito
-hostiteľmi. `docker/docker-compose.swarm.yml` definuje overlay sieť a
-placement constraints, ktoré priraďujú každý uzol na jeho hostiteľa.
-
-Multi-host nasadenie a komunikácia cez overlay sieť sú samostatným krokom
-overenia a nesmú sa považovať za splnené iba úspešnou lokálnou Compose simuláciou.
+samostatných Docker hostiteľoch. Všetky hosty patria do jedného Docker Swarm klastra. `docker/docker-stack.yml` definuje placement, overlay, DB volumes a host porty. Swarm publikuje API porty v režime `host`. Každý dashboard otvor cez adresu vlastnej VM. Peer REST ide priamo cez Tailscale a overlay spája každé API s jeho PostgreSQL.
 
 ### Aktuálna databáza
 Docker Compose používa tri samostatné PostgreSQL kontajnery a tri samostatné

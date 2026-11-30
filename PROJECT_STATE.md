@@ -13,18 +13,13 @@ Po každom dokončenom kroku sa musí tento súbor aktualizovať.
 
 ## Aktuálna verzia
 
-**2026-11-28: 0.6.3 kandidát na nasadenie.** V živom Swarme beží 0.6.2; deploy aj reštart NODE2 potvrdené tímom. Po ďalšom teste malo NODE2 päť aktívnych verzií 1 bez DELETE outboxu, kým NODE1 a NODE3 držali ich tombstones verzie 2. Pôvodné tombstones boli ručne vrátené cez replikačné API a všetky tri manifesty sa opäť zhodovali. Príčina staršieho stavu NODE2 zostáva nepotvrdená.
+**30. 11. 2026 – živá prevádzka hlásená ako funkčná.** Posledný vydaný aplikačný image je 0.6.3 z commitu `da87830a3c8d389859cc69f1bda0c84b8fee5a9e` ([build a publikovanie](https://github.com/mackaminka/DSD-projekt-AO/actions/runs/46132791239)). Nový výpis image z VM, hash ani kompletný manuálny protokol pre 0.6.3 zatiaľ nie sú doložené.
 
-0.6.3 dopĺňa periodickú obnovu novších verzií zhodne potvrdených oboma ostatnými uzlami. Na VM ju ešte treba nasadiť a overiť. Pri upgrade použite [koordinovaný postup](docs/10-stabilization-0.6.2.md) so SHA image z `main`. NODE2 používa `branchdesk_node2-db-recovered-20261126`. Postup regresného testu je v [akceptačných testoch](docs/07-acceptance-tests.md#s8--obnova-po-návrate-staršieho-stavu).
+Na 0.6.2 tím doložil nasadenie, reštart NODE2 a po neskoršom rozpore úspešnú obnovu piatich pôvodných tombstones so zhodou všetkých manifestov. Aktívny volume NODE2 je podľa poslednej kontroly `branchdesk_node2-db-recovered-20261126`. Príčina návratu starších dát zostáva nepotvrdená. Regresný test tejto situácie na 0.6.3 prešiel v CI ([S8](docs/07-acceptance-tests.md#s8--obnova-po-návrate-staršieho-stavu)).
 
+[Postup tvorby projektu](docs/11-development-process.md) · [Koordinovaný deploy a obnova](docs/10-stabilization-0.6.2.md)
 
-**Historický stav 0.6.1 – nasadená a overená 25. 11.**
-
-Aktualizované: **2026-11-25**
-
-**Pred nasadením čítajte [08 – bezpečný upgrade](docs/08-upgrade-0.6.md).** Vyžaduje rovnaké dáta na troch uzloch, pending=0, zálohy, zastavenie zápisov, nový image z main; 0.6.0 bolo nasadené a overené 25.11.; 0.6.1 nasadený a overený vrátane reconnectu. Čítajte [09 – priama Tailscale komunikácia](docs/09-direct-tailscale.md).
-
-## Overený multi-host stav – 2026-11-19
+## Topológia živého klastra
 
 | Host | Tailscale IPv4 | Rola | Docker Engine |
 |---|---|---|---|
@@ -32,16 +27,7 @@ Aktualizované: **2026-11-25**
 | branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
 | branchdesk-node3 | 100.99.126.103 | worker | 29.9.3 |
 
-Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
-Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
-NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.99.126.103.
-Starú IP nepoužívať pre nové príkazy. V 0.6.0 peer URL používajú service DNS; kandidát 0.6.1 prechádza na Tailscale IP a host porty.
-Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
-
-Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
-Ondrejov Windows prístup ešte nie je potvrdený; VM a Windows hostiteľ potrebujú samostatné Tailscale pripojenie.
-Rozdielne účty sú možné v spoločnom tailnete pri povolenom prístupe.
-Windows adamalen má aktuálne IP 100.118.189.63; nie je to Swarm uzol ani peer URL aplikácie.
+Swarm publikuje API porty v režime `host`. Každý dashboard otvor cez adresu vlastnej VM. Peer REST ide priamo cez Tailscale a overlay spája každé API s jeho PostgreSQL. Historické výpisy z ingress režimu sú v projektovom logu.
 
 ### Bežné pokračovanie bez nového bootstrapu
 Na NODE1 v Ubuntu:
@@ -53,6 +39,7 @@ sudo docker stack services branchdesk
 curl --max-time 10 http://100.109.121.125:8001/health
 curl --max-time 10 http://100.84.65.31:8002/health
 curl --max-time 10 http://100.99.126.103:8003/health
+python3 scripts/check-cluster.py --manifest --wait 240
 ```
 Existujúci cluster netreba znovu inicializovať, pripájať ani vytvárať jeho siete.
 Aktualizácia iba dokumentácie nevyžaduje nový deploy ani image pull.
@@ -60,17 +47,17 @@ Nové nasadenie používa koordinovaný scripts/deploy-swarm.sh po zálohách; s
 Git clone/gh auth a docker pull/docker login sú rôzne operácie; registry login aj pull/deploy vykonávať v rovnakom sudo kontexte.
 Private GHCR vyžaduje účet s prístupom k balíku a PAT classic read:packages. Tokeny/heslá do dokumentácie nepatria.
 
-### Čo ešte NIE JE manuálne potvrdené
+### Stav manuálneho overenia
 - [ ] S1 CRUD replikácia zo všetkých uzlov
 - [ ] S2 UI izolácia, lokálna práca a reconnect
-- [x] S3 reálna izolácia replikačnej komunikácie (VPN down + blackhole) a lokálna práca
+- [x] S3 na 0.6.1: reálna izolácia replikačnej komunikácie (VPN down + blackhole) a lokálna práca
 - [ ] S4 výpadok VM a retry po reštarte odosielateľa
 - [ ] S5 perzistencia stanice aj outboxu po výmene DB kontajnera
 - [ ] S6 idempotencia cez API
 - [ ] runtime overenie súbežných konfliktov (implementované v 0.6)
 
 Presný postup: [07 – Manuálne akceptačné testy](docs/07-acceptance-tests.md).
-S0 deployment/health je potvrdený ľuďmi z výstupov v chate. AI vykonala kontrolu dokumentácie a kódu, nie runtime testy na VM.
+S0 a samostatný reštart NODE2 sú doložené na 0.6.2. S8 je automatizovaný test v troch oddelených SQLite databázach. Stav hlásený tímom 30. 11. nenahrádza protokol S1 až S7.
 
 ## Aktuálny cieľ projektu
 
@@ -430,7 +417,7 @@ Docker Swarm používa Tailscale IP každej VM pre `--advertise-addr` a
 1. Existujúci trojuzlový cluster ponechať nasadený; bootstrap a registry pull už prešli.
 2. Overiť Ondrejov Windows klient v spoločnom tailnete.
 3. Vykonať S1–S6 podľa [akceptačného postupu](docs/07-acceptance-tests.md); ukladať výsledky a dôkazy.
-4. Tlačidlo používať pre aplikačnú simuláciu, tailscale down/up pre reálny výpadok VPN. Nepoužívať swarm leave ako test.
+4. Pre aplikačnú izoláciu použiť tlačidlo alebo API. Reálnu izoláciu NODE2 vykonať podľa S3 vrátane overenia oboch smerov.
 5. Overiť perzistenciu pred opätovným zapnutím replikácie, aby prípadnú stratu dát nezakrylo doručenie od peerov.
 6. Zaznamenať limitácie: conflict handling v 0.6 vyžaduje runtime overenie; jeden manager nemá HA; lokálne volumes nemigrujú medzi hostmi.
 7. Aktualizovať PROJECT_STATE a PROJECT_LOG po skutočne vykonaných testoch a pripraviť obhajobu.
@@ -525,9 +512,7 @@ Notebook B
 NODE1 a NODE2 Ubuntu VM + Docker Engine sú pripravené a človekom overené.
 NODE2 je Hyper-V klon NODE1; NODE3 už beží na druhom PC. Tailscale aj Docker Swarm sú nasadené a aktuálne adresy sú v tabuľke vyššie.
 
-Dashboard po deployi nezanikne. Swarm stack publikuje porty 8001/8002/8003 a
-routing mesh umožní pristupovať k publikovaným portom cez ktorýkoľvek Swarm
-node. Bežná administrácia VM prebieha cez SSH, nie cez Hyper-V konzolu.
+Swarm publikuje API porty v režime `host`. Každý dashboard otvor cez adresu vlastnej VM. Peer REST ide priamo cez Tailscale a overlay spája každé API s jeho PostgreSQL. Bežná administrácia VM prebieha cez SSH.
 
 `docker/docker-compose.node.yml` ostáva iba ako pomocný standalone/diagnostický
 variant. Finálny multi-host deployment je `docker/docker-stack.yml`.

@@ -2,27 +2,15 @@
 
 Toto je kanonický postup pre finálny školský deployment BranchDesk.
 
-## Overený multi-host stav – 2026-11-19
+## Prevádzka existujúceho klastra
 
-| Host | Tailscale IPv4 | Rola | Docker Engine |
-|---|---|---|---|
-| branchdesk-node1 | 100.109.121.125 | manager / Leader | 29.1.3 |
-| branchdesk-node2 | 100.84.65.31 | worker | 29.1.3 |
-| branchdesk-node3 | 100.75.172.119 | worker | 29.9.3 |
+| Uzol | Rola | Dashboard cez Tailscale |
+|---|---|---|
+| NODE1 | Manager / Leader | http://100.109.121.125:8001/dashboard |
+| NODE2 | Worker | http://100.84.65.31:8002/dashboard |
+| NODE3 | Worker | http://100.99.126.103:8003/dashboard |
 
-Tím poskytol výstupy: všetky tri hosty Ready/Active, všetkých šesť služieb 1/1 a health každého API status=ok, database=ok, database_backend=postgresql.
-Po oprave NODE3 funguje jeho health cez vlastnú IP aj cez NODE1:8003.
-NODE3 mal pôvodnú IP 100.124.189.102 nesprávne uloženú v overlay data path; po opätovnom worker joine s aktuálnou IP a obnovení labelu je aj ingress peer 100.75.172.119.
-Starú IP nepoužívať pre nové príkazy. Interné NODE1_URL/NODE2_URL/NODE3_URL v stacku zostávajú service DNS názvy, nie Tailscale IP.
-Odlišné Docker verzie sú evidované ako reálne nasadené; samotný rozdiel verzií nebol preukázanou príčinou incidentu.
-
-Adam potvrdil prístup k dashboardu z Windows po pripojení Windows klienta do spoločného tailnetu.
-Ondrejov Windows prístup ešte nie je potvrdený; VM a Windows hostiteľ potrebujú samostatné Tailscale pripojenie.
-Rozdielne účty sú možné v spoločnom tailnete pri povolenom prístupe.
-Windows adamalen má aktuálne IP 100.118.189.63; nie je to Swarm uzol ani peer URL aplikácie.
-
-
-Nový bootstrap nižšie slúži iba pre čisté nasadenie. Bežiaci cluster znovu neinicializovať.
+Swarm publikuje API porty v režime `host`. Každý dashboard otvor cez adresu vlastnej VM. Peer REST ide priamo cez Tailscale a overlay spája každé API s jeho PostgreSQL. Bežiaci klaster spravujte podľa [prevádzkového postupu](10-stabilization-0.6.2.md). Nasledujúci bootstrap je určený pre čisté nasadenie.
 
 ## Cieľová topológia
 
@@ -71,7 +59,7 @@ Zapíš tri Tailscale IPv4 adresy:
 ```text
 NODE1_TAILSCALE_IP=100.109.121.125
 NODE2_TAILSCALE_IP=100.84.65.31
-NODE3_TAILSCALE_IP=100.75.172.119
+NODE3_TAILSCALE_IP=100.99.126.103
 ```
 
 Hamachi bol 2026-11-15 na NODE1 odstránený ešte pred exportom; NODE2 ho neobsahuje.
@@ -125,8 +113,8 @@ NODE3:
 ```bash
 sudo docker swarm join \
   --token <WORKER_TOKEN> \
-  --advertise-addr 100.75.172.119 \
-  --data-path-addr 100.75.172.119 \
+  --advertise-addr 100.99.126.103 \
+  --data-path-addr 100.99.126.103 \
   100.109.121.125:2377
 ```
 
@@ -165,58 +153,33 @@ sudo docker network ls
 
 ## 8. Aplikačný image
 
-Finálny stack používa:
+Pri prvom nasadení vyberte publikovaný image pripnutý k úplnému SHA:
 
 ```text
-ghcr.io/mackaminka/dsd-projekt-ao:latest
+ghcr.io/mackaminka/dsd-projekt-ao:sha-<PUBLISHED_SHA>
 ```
 
 Ak je GHCR package private, manager musí byť prihlásený do GHCR a deploy sa
 vykoná s `--with-registry-auth`.
 
-## 9. Deploy BranchDesk stacku
+## 9. Prvé nasadenie čistého Swarmu
 
-Na NODE1 manageri v clone repozitára:
-
-```bash
-git switch main
-git pull
-
-sudo docker stack deploy \
-  --with-registry-auth \
-  -c docker/docker-stack.yml \
-  branchdesk
-```
-
-Over:
+Pri existujúcom stacku použite koordinovaný [upgrade](10-stabilization-0.6.2.md#nasadenie-existujúci-cluster). Pri čistom Swarme po nastavení labels a overlay siete nasaďte z NODE1 publikovaný aplikačný image z konkrétneho commitu. Premennú `PUBLISHED_SHA` nastavte na jeho úplný SHA.
 
 ```bash
+git switch main && git pull --ff-only &&
+sudo env BRANCHDESK_IMAGE="ghcr.io/mackaminka/dsd-projekt-ao:sha-${PUBLISHED_SHA:?nastav SHA publikovaného image}" \
+  docker stack deploy --with-registry-auth -c docker/docker-stack.yml branchdesk
 sudo docker stack services branchdesk
-sudo docker stack ps branchdesk
+sudo docker stack ps --no-trunc branchdesk
+python3 scripts/check-cluster.py --manifest --wait 240
 ```
 
-Očakávanie: 6 služieb po 1/1.
+Očakávaný výsledok je šesť služieb `1/1`, zdravý PostgreSQL na každom uzle a tri zhodné manifesty.
 
-## 10. Ako sa pozerá interface
+## 10. Prístup k dashboardu
 
-Dashboard nezaniká. Swarm služby publikujú porty:
-- NODE1 API/dashboard -> 8001,
-- NODE2 -> 8002,
-- NODE3 -> 8003.
-
-Swarm routing mesh umožňuje pripojiť sa na publikovaný port cez ktorýkoľvek
-Swarm node.
-
-Napríklad cez NODE1 Tailscale IP:
-
-```text
-http://100.109.121.125:8001/dashboard
-http://100.109.121.125:8002/dashboard
-http://100.109.121.125:8003/dashboard
-```
-
-To znamená, že všetky tri dashboardy môžeš mať otvorené normálne v Chrome na
-Windows notebooku. Hyper-V konzolu na to nepotrebuješ.
+Otvorte tri adresy z tabuľky v tejto kapitole. V lokálnej sieti použite aktuálnu LAN IP príslušnej VM a rovnaký port. Z druhého počítača použite Tailscale.
 
 ## 11. Ako spravovať VM bez Hyper-V konzoly
 
